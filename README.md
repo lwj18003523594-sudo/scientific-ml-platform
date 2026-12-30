@@ -14,7 +14,7 @@
 | **Windows + Mac 轻量通用版** | `SciML-Platform-V4.2.0-Win-Mac-Lite.zip` | **71.4 MB** | 体积小下载快；Win 与 Mac 首次启动均自动通过内置 `uv` 引擎联网配好环境（约 1–2 分钟），之后离线秒开 | `5A8EB80CFD9A6D63E1DA75B7FD493A11194D60DDC81660556578F6B617ED0958` |
 
 > **说明**：两个版本的功能 **100% 一致**，仅区别在于是否预置了 Windows x64 便携 Python 运行库。
-> 本仓库为 **Private（私有仓库）**，如同事/同学无法打开下载链接，请仓库管理员在 **Settings → Collaborators → Add people** 中添加对方的 GitHub 账号。
+> 本仓库为 **Public（公开仓库）**，任何人都可直接前往 [Releases → v4.2.0](../../releases/tag/v4.2.0) 免登录下载。
 
 ---
 

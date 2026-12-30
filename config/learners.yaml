@@ -1,0 +1,28 @@
+# ============================================================
+# V1.10（T3）学习器配置 —— config/learners.yaml
+# ============================================================
+# 规则（R-AMEND-1）：
+#   - 代码内置预设 C0–C4 见 src/learners/registry.PRESETS（真源）；
+#   - 本文件可追加自定义预设（逐级指定），运行时与内置预设合并；
+#   - 可用学习器名：
+#       回归      xgb | rf | gp | ridge_phys
+#       分类      xgb_clf | rf_clf | logistic
+#       Stage 3   xgb | rf | gp | ridge_phys | auto_gp_rf（默认规则，不注入替换）
+#   - 键含义：stage1/stage15/stage2 = 回归级；stage1_clf/stage15_clf = 分类级；
+#     stage3 = 三级性能模型；
+#   - 默认 C0（与 V1.9.1 完全一致）；非默认配置训练须经界面二次确认并填写理由，
+#     理由写入模型历史；
+#   - 单调约束训练策略（monotone）仅支持 XGBoost：回归级含非 xgb 的配置
+#     与 monotone 组合会被拒绝。
+version: "1.0"
+
+presets:
+  # 示例：追加一个自定义预设（默认注释状态）
+  # C5_experimental:
+  #   stage1: rf
+  #   stage1_clf: rf_clf
+  #   stage15: rf
+  #   stage15_clf: rf_clf
+  #   stage2: gp
+  #   stage3: gp
+  {}

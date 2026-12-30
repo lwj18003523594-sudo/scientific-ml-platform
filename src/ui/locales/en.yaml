@@ -1,0 +1,23 @@
+# 英文语言包（可延后项：V3.0 只覆盖导航与一键分析的主要文案，其余回退中文）
+app_title: Scientific ML Platform V4.2.0
+nav_home: One-click analysis
+nav_results: Results & conclusion card
+nav_predict: Predict
+nav_optimize: Optimize
+nav_jobs: Job monitor
+nav_zoo: Model zoo
+nav_ledger: Ledger & replay
+nav_help: Help & diagnostics
+nav_wizard: First-run wizard
+legacy_link: "Legacy V2.1 (read-only): http://127.0.0.1:8502"
+expert: Expert settings
+start: Start analysis
+q1: Which column do you want to predict?
+q2: Which column identifies independent batches or literature sources?
+q3: Was the same sample measured several times?
+understanding: What the platform understood
+stage_check: Checking data
+stage_compare: Comparing models
+stage_verify: Verifying results
+stage_figures: Making figures
+can_close: The analysis runs in the background; you can close the browser.

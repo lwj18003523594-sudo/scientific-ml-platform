@@ -1,0 +1,15 @@
+# ============================================================
+# V1.9.1（B3）文献数据阶段配置
+# ============================================================
+# digitizing_uncertainty：数字化图像（digitized_plot）提取数据的不确定度规则。
+# 默认留空——不得预设数值；如需配置，请按目标字段填写显式标准差（单位与目标一致）：
+#   digitizing_uncertainty:
+#     porosity_pct: 0.05        # 示例（当前未启用；由研究者按文献信息填写）
+digitizing_uncertainty: {}
+
+# extraction_method 取值域（只读说明；校验逻辑在 src/literature.py）
+#   table / text / digitized_plot / author_supplied
+# torch_architecture 取值域：
+#   dual_anode / conventional_aps / cascade / other
+# 单位换算：仅使用 src/literature.py 中 UNIT_CONVERSIONS 显式表
+#   （°C↔K、W↔kW、mm↔m、%↔小数）；psi、g/s 等一律拒绝自动换算。

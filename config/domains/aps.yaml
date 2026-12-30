@@ -1,0 +1,15 @@
+# 传统 APS 喷涂索引（引用 V2.1 schema_aps.yaml）
+schema_version: 1
+domain_id: aps-thermal-spray
+version: 3.0.0
+description: 传统大气等离子喷涂（APS）
+v21_mode: conventional_aps
+capabilities: {supports_mechanistic_priors: true, supports_pinn_spray: true, supports_spray_evolution: true}
+includes:
+  schema:       config/schema_aps.yaml
+  constraints:  config/physics_constraints.yaml
+  dictionary:   config/data_dictionary.yaml
+hierarchy: {batch_key: batch_id, experiment_key: experiment_id, sample_key: sample_id, replicate_key: replicate_id}
+schema_additions: {measurement_sigma_suffix: _std}
+dag: []
+must_record: []

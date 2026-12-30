@@ -1,0 +1,22 @@
+# V1.4 通用文献数据测试模式 Schema（骨架）
+# 该模式下输入/目标变量由用户在「数据管理」页自行选择并构建运行时 Schema；
+# 本文件仅提供固定分组骨架与基础信息字段，全部允许缺省。
+meta:
+  experiment_id: {unit: "-", required: false}
+  batch_id: {unit: "-", required: false}
+  sample_id: {unit: "-", required: false}
+  replicate_id: {unit: "-", required: false}
+  # V1.9.1（B3.1）文献元数据字段：role=metadata，不进入模型特征，仅用于溯源与阶段护栏
+  source_id: {unit: "-", required: true, role: metadata}
+  source_ref: {unit: "-", required: false, role: metadata}
+  source_location: {unit: "-", required: false, role: metadata}
+  extraction_method: {unit: "-", required: false, role: metadata}
+  torch_architecture: {unit: "-", required: false, role: metadata}
+  original_unit_note: {unit: "-", required: false, role: metadata}
+  extraction_note: {unit: "-", required: false, role: metadata}
+
+structure_inputs: {}
+process_inputs: {}
+process_states: {}
+defect_network: {}
+performance_outputs: {}

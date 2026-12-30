@@ -1,0 +1,146 @@
+# ============================================================================
+# PINN 物理声明文件（V3.3）—— 物理信息神经网络能用的全部「物理」都写在这里
+# ----------------------------------------------------------------------------
+# PINN 的训练损失 = 数据损失 + λ_PDE × 方程残差 + λ_BC × 边界条件。
+# 方程残差用自动微分在「训练范围外扩 10%」的整个输入空间内取配点计算，所以声明的规律在没有样品的地方也会被遵守。
+#
+# 平台规则（与单调约束相同，research_stage.yaml「monotone: confirm_first」）：
+#   物理规律必须由研究者确认后才能约束模型。下面的条目全部 enabled: false；
+#   你确认某条在你的设备与工艺窗口内成立后，把它改成 enabled: true，PINN 会在下次运行时自动上场。
+#   某个目标一条已启用的方程项（monotone / curvature / equation）都没有时，PINN 不上场（规划器写明原因），
+#   因为那时它只是一个普通神经网络。
+#
+# 另外两处物理来源会自动并入（不用在这里重复写）：
+#   config/physics_constraints.yaml 中第一性原理且 enforce_in_training: true 的单调规律 → 方程项；
+#   同一文件中该目标的上下界（kind: bound）→ 边界项。
+#
+# 条目字段：
+#   id               编号（唯一）
+#   target / targets 适用的目标列（列名必须与数据完全一致）
+#   kind             monotone 单调：x、dir（正 / 负）              → 约束 ∂y/∂x 的符号
+#                    curvature 凹凸：x、shape（凸 / 凹）            → 约束 ∂²y/∂x² 的符号
+#                    equation 方程：expr、relation（= / <= / >=）、scale、constants
+#                        expr 可用：y（目标）、输入列名、constants 中的常数、D(y, 列) = ∂y/∂列、D2(y, 列) = ∂²y/∂列²、
+#                        + − * / **、exp log sqrt abs tanh sin cos。单位一律用数据的原始单位。
+#                        scale：残差的典型量级（与残差同单位），用于归一化，必填。
+#                        constants：value 为固定值；min / max / init 为可学习常数（训练中在区间内寻优，结果写入模型）
+#                    boundary 边界条件：at（输入取值，如 {spray_distance_mm: 0}）+ value 或 min / max
+#                    bound 输出范围：min / max
+#   evidence_level   first_principles 第一性原理 | engineering_rule 工程经验 | empirical_hypothesis 经验假设
+#   enabled          true 才生效
+#   basis            物理依据（只写原理；严禁编造文献引用）
+#
+# 换文件：设置环境变量 MLP_PINN_PHYSICS=<另一个 yaml 的路径>。所用文件的路径与 SHA-256 写入运行账本。
+# ============================================================================
+version: 1
+
+weights:            # 损失权重 λ（默认 PDE 5、BC 1：小样本下数据项与物理项量级接近时，单调规律在新点上的满足率约 90–95%）
+  pde: 5.0
+  bc: 1.0
+
+training:           # 可选；不写用默认值。含可学习常数的方程项建议把 epochs 提到 1500 以上
+  epochs: 800       # 训练轮数（全批量 Adam + 余弦退火）
+  hidden: [32, 32]  # 神经网络修正部分的隐藏层宽度（另有线性主干）
+  n_colloc: 128     # 每轮配点数（每轮重新抽取）
+
+rules:
+  # ---------------------------------------------------------------- 传统 APS：粒子温度
+  - id: APS-T-I
+    target: particle_temperature_C
+    kind: monotone
+    x: arc_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 其他参数固定时，电流增大 → 输入电功率与射流焓值升高 → 粒子被加热得更充分。但电流增大也会提高射流速度、缩短粒子停留时间，净效应需在你的工艺窗口内确认。
+  - id: APS-T-H2
+    target: particle_temperature_C
+    kind: monotone
+    x: H2_flow_slpm
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 氢气为双原子气体，解离与电离吸热多、热导率高，掺氢提高电弧电压与射流对粒子的传热能力。
+  - id: APS-T-SD
+    target: particle_temperature_C
+    kind: monotone
+    x: spray_distance_mm
+    dir: 负
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 粒子越过射流高温核心区后与冷环境气体换热而降温；只在测量位置均位于升温峰值之后时成立（距离很近时可能仍在升温）。
+
+  # ---------------------------------------------------------------- 传统 APS：粒子速度
+  - id: APS-V-I
+    target: particle_velocity_m_s
+    kind: monotone
+    x: arc_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 电流增大 → 气体被加热膨胀、射流速度升高 → 曳力加速粒子。
+  - id: APS-V-AR
+    target: particle_velocity_m_s
+    kind: monotone
+    x: Ar_flow_slpm
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 主气流量增大 → 喷嘴出口动量通量增大 → 粒子获得更大曳力。流量过大使射流降温时可能反转，需确认。
+  - id: APS-V-SD
+    target: particle_velocity_m_s
+    kind: monotone
+    x: spray_distance_mm
+    dir: 负
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 射流沿轴向衰减，粒子越过加速区后受阻力减速；只在测量位置均位于速度峰值之后时成立。
+
+  # ---------------------------------------------------------------- 熔融与铺展状态
+  - id: APS-MF-I
+    target: melting_fraction_pct
+    kind: monotone
+    x: arc_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 电弧电流增大提升净入弧功率与等离子体比焓，表面对流热流上升使颗粒液相体积熔融比例单调增加（未达严重沸腾烧损区前成立）。
+  - id: APS-MF-H2
+    target: melting_fraction_pct
+    kind: monotone
+    x: H2_flow_slpm
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 辅气氢气解离反应热导峰显著强化等离子体边界层换热系数，使颗粒核壳熔化推进加快、熔融比例上升。
+  - id: APS-MF-D50
+    target: melting_fraction_pct
+    kind: monotone
+    x: powder_d50_um
+    dir: 负
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 颗粒热弛豫特征时间与直径平方成正比且毕奥数随粒径增大，相同射流驻留时间内粗粉未熔核占比更高、整体熔融比例更低。
+  - id: APS-SF-I
+    target: spread_factor
+    kind: monotone
+    x: arc_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 电流增大同步提升撞击前液相分数、熔体过热度（降低黏度）与撞击雷诺数/韦伯数，使扁平铺展比增大（未发生剧烈破碎飞溅前成立）。
+
+  # ---------------------------------------------------------------- 方程写法示例（格式示例，不要直接启用）
+  # 粒子速度沿喷涂距离按指数规律趋近某一速度（k、v_inf 可学习）：
+  # - id: EX-EQ-1
+  #   target: particle_velocity_m_s
+  #   kind: equation
+  #   expr: D(y, spray_distance_mm) + k * (y - v_inf)
+  #   relation: "="
+  #   scale: 1.0                 # m/s per mm
+  #   constants:
+  #     k: {min: 0.0001, max: 0.1, init: 0.01}      # 1/mm
+  #     v_inf: {min: 0, max: 300, init: 100}         # m/s
+  #   evidence_level: empirical_hypothesis
+  #   enabled: false
+  #   basis: （写明你采用的物理模型）

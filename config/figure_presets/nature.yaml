@@ -1,0 +1,16 @@
+# 预设 A：Nature（默认，沿用 V2.1 paper_style）——规范第 11.1 节
+schema_version: 1
+id: nature
+widths_mm: {single: 89, onehalf: 120, double: 183}
+spines: [left, bottom]
+tick_direction: out
+axis_linewidth_pt: 0.6
+font_family: [Arial, Microsoft YaHei, PingFang SC, DejaVu Sans]
+font_size_pt: 7
+tick_size_pt: 6
+legend_size_pt: 6
+panel_label: {size_pt: 8, bold: true, style: "a"}
+line_width_pt: 1.0
+palette: okabe_ito
+formats: [png, svg, pdf, csv]
+dpi: 600

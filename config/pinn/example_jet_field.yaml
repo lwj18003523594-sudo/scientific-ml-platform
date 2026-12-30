@@ -1,0 +1,19 @@
+# PINN 网络设计文件 —— 示例（V3.2）
+# 用途：scripts/draw_pinn_architecture.py 按这里的网络设计画结构图（结构图只取决于网络设计，不依赖训练结果）。
+# 注意：这是格式示例，层数、宽度、方程都只是占位，不代表平台已有的模型；V3.x 模型池不含 PINN（SPEC 第 9.2 节）。
+# 请复制一份改成你自己的网络后再出图；不要把示例图当作论文中的真实网络。
+name: 射流温度–速度场 PINN（示例）
+source: 示例设计文件 config/pinn/example_jet_field.yaml
+inputs:                       # 时空坐标等
+  - {name: x, symbol: x, label: 轴向位置 x, unit: mm}
+  - {name: r, symbol: r, label: 径向位置 r, unit: mm}
+  - {name: t, symbol: t, label: 时间 t, unit: s}
+hidden: [64, 64, 64, 64]      # 各隐藏层神经元数
+activation: tanh
+outputs:                      # 场变量
+  - {name: T, symbol: T, label: 温度 T, unit: K}
+  - {name: u, symbol: u, label: 轴向速度 u, unit: m/s}
+losses:                       # 物理损失项（weight 留空表示 λ 未定，图中写成符号）
+  - {key: pde, label: 方程残差 L_PDE, expression: "ρc_p(∂T/∂t + u∂T/∂x) − k∇²T"}
+  - {key: bc, label: 边界条件 L_BC, expression: "T(x_b) − T_b"}
+  - {key: data, label: 数据 L_Data, expression: "T(x_i) − T_i^obs"}

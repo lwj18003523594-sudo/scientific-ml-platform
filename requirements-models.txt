@@ -1,0 +1,8 @@
+# 扩展模型（可选）——由 06_安装扩展模型_Windows.bat / scripts/install_models.py 安装
+# 安装前自动检测 NVIDIA GPU（含 RTX 50 系 Blackwell sm_120）优先装入 CUDA 12.8 版 PyTorch，
+# 并以当前环境的全部版本为约束，绝不改动已安装的 scikit-learn / numpy / pandas / xgboost 等版本。
+# 权重另由 install_models.py 一次性下载到 weights/（只下 TabPFN v2 与 TabICLv2；运行时离线）。
+tabpfn>=9.0          # TabPFN 表格基础模型
+tabicl>=2.0          # TabICLv2 表格基础模型（默认基础模型）
+pytabkit>=1.6        # RealMLP 与 TabM 深度表格模型
+lightgbm>=4.0        # LightGBM 梯度提升树

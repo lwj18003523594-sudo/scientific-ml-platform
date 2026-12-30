@@ -1,0 +1,41 @@
+# ============================================================
+# V1.10（T5）研究阶段配置 —— config/research_stage.yaml
+# ============================================================
+# 原则：只做「推荐」，不自动切换；当前阶段由研究者在界面上选择；
+# 平台根据 data_origin 统计自动给出建议阶段。
+version: "1.0"
+
+stages:
+  literature:
+    label: 文献阶段（仅文献数据）
+    recommend:
+      evaluation: lopo              # 留一文献评价（V1.9.1 B4）
+      model_comparison: recommended # 推荐先运行模型对照
+      monotone: "off"                 # 单调约束策略关闭
+      derived_features: "off"         # 派生物理特征关闭
+    note: 文献数据不是本设备实测；文献间一致 ≠ 机理成立。
+
+  experimental_early:
+    label: 实测初期（独立批次 <10 或实测行 <60）
+    recommend:
+      evaluation: group_cv          # 分组交叉验证（真实 batch_id）
+      derived_features: recommended # 推荐开启派生物理特征（T6，默认仍关闭）
+      monotone: confirm_first       # 仅限第一性原理条目，经研究者确认后开启
+    note: 实测数据到位后先用「实测数据录入模板」录入；文献模型只能作为交叉反证中的先验参照。
+
+  experimental_rich:
+    label: 实测充足
+    recommend:
+      evaluation: group_cv
+      derived_features: optional
+      monotone: confirm_first
+    note: 后续版本路线图 —— 灰箱残差模型、多保真度融合（CFD + 实验）；PINN 只适用于独立射流场模块，不进入主链。
+
+# 自动建议阶段的阈值（按 data_origin 统计）
+auto_suggest:
+  experimental_early:
+    min_experimental_rows: 60
+    min_batches: 10
+  # 低于上表阈值且存在 experimental 行 → experimental_early；
+  # 无 experimental 行 → literature；
+  # 高于阈值 → experimental_rich

@@ -1,0 +1,99 @@
+# V3.0 政策文件（规范第 4–7 节）。所有阈值集中于此；任何修改都会生成新的政策版本号
+# （policy_version = 本文件规范化内容 sha256 前 12 位），并写入每次运行的账本记录。
+schema_version: 1
+policy_name: v3.0-default
+
+# ---- 第 4.1 节：唯一的样本量分级表（按该目标的独立批次数 G 分档）----
+sample_tiers:
+  min_samples: 10            # 样品 N < 10 → T0
+  tiers:                     # 自上而下第一个满足 G >= min_groups 的档
+    - {tier: T4, min_groups: 50}
+    - {tier: T3, min_groups: 30}
+    - {tier: T2, min_groups: 15}
+    - {tier: T1, min_groups: 6}
+    - {tier: T0, min_groups: 0}
+  logo_max_groups: 20        # T2 中 G <= 20 用留一批次（LOGO）
+  n_folds: 5
+  n_repeats: 5
+  np_ratio_warn: 5           # N/p < 5 警告
+  clf_min_class_samples: 3
+  clf_min_class_groups: 2
+  t1_max_complexity: 2       # T1 只允许复杂度档 ≤ 2 与基础模型
+  tune_min_tier: T2          # T2 及以上才做有界调参
+  nested_required_tiers: [T1, T2]
+
+# ---- 第 5.0 节：候选规划规则 ----
+planner:
+  baseline_reg: [ridge, rf, xgb, tabicl, tabpfn]
+  baseline_clf: [logit, rf, xgb, tabicl, tabpfn]
+  gp_max_rows: 600
+  collinear_cond: 1000.0
+  collinear_vif: 10.0
+  collinear_add: [pls, ard, enet]
+  wide_ratio: 0.3333333333   # 特征数 > 样品数的 1/3
+  wide_add: [enet, pls]
+  wide_drop: [knn]
+  categorical_share: 0.3
+  categorical_add: [catboost]
+  missing_rate: 0.1
+  native_missing: [hgb, xgb, catboost, tabicl, tabpfn]
+  skew_log: 2.0
+  monotone_min_models: 2
+  uncertainty_models: [gp, ngboost, tabicl]
+  deep_min_rows: 200
+  deep_min_groups: 50
+  deep_models: [tabm, realmlp]
+  extra_default_reg: [et, svr, svr_y, knn, hgb, enet, ard, pls, ebm, catboost, ngboost]
+  extra_default_clf: [et, svc, knn, hgb, enet, ebm, catboost]
+  large_rows: 100            # 样品 ≥ 100 才让易过拟合的 LightGBM 上场（V2.1：小样本默认不上场）
+  large_add: [lgbm]
+  physics_models: [pinn]     # V3.3：物理信息神经网络；该目标没有已启用的物理方程项时出局（见 config/pinn/physics.yaml）
+
+# ---- 第 5.2–5.6 节：锦标赛、并列、调参、集成 ----
+selection:
+  time_budget_s: 3600
+  model_timeout_s: 900
+  tie_se_multiplier: 1.0
+  tune_top_k: 3
+  tune_max_configs: 20
+  tune_inner_folds: 3
+  ensemble_max_members: 3
+  ensemble_min_families: 2
+  stability_seeds: 5
+  stability_top_k: 3
+  loo_reference_max_n: 60     # 样品 ≤ 60 时另报留一法对照（外部参考，不作选模依据；E11）
+
+# ---- 第 6 节：区间、校准、适用域 ----
+uncertainty:
+  alpha: 0.10                 # 默认 90% 区间
+  clf_calibrate_min_groups: 30
+  clf_isotonic_min_samples: 1000
+domain:
+  knn_quantile: 0.95
+  mahal_quantile: 0.975
+
+# ---- 第 7 节：可靠门阈值 ----
+gates:
+  r2_corr_leak: 0.98
+  r2_ridge_leak: 0.995
+  r3_release: 0.10            # Δ < 10% → 需理由放行
+  r3_warn: 0.20               # 10% ≤ Δ < 20% → 警告
+  r4_release_conf: 0.999
+  r4_warn_conf: 0.95
+  r5_alpha: 0.05
+  r6_min_freq: 0.5
+  r6_max_cv: 0.10
+  r7_all_extrap_release: 1.0
+  r8_hard_violation_release: 0.10
+  override_min_chars: 20
+
+# ---- 第 7.2 节：可信度等级 ----
+grade:
+  c_cross_source_ratio: 1.5   # 跨来源 RMSE 比来源内高 50% 以上 → C
+
+# ---- 第 3 节：数据层 ----
+data:
+  robust_z: 5.0
+  sigma_weight_clip: [0.1, 10.0]
+  particles_min_per_batch: 200
+  source_shift_z: 3.0

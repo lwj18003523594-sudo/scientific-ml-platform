@@ -1,0 +1,15 @@
+# 多电极级联喷涂索引（引用 V2.1 schema_cascade.yaml）
+schema_version: 1
+domain_id: cascade-thermal-spray
+version: 3.0.0
+description: 多电极级联等离子喷涂
+v21_mode: cascade
+capabilities: {supports_mechanistic_priors: true, supports_pinn_spray: true, supports_spray_evolution: true}
+includes:
+  schema:       config/schema_cascade.yaml
+  constraints:  config/physics_constraints.yaml
+  dictionary:   config/data_dictionary.yaml
+hierarchy: {batch_key: batch_id, experiment_key: experiment_id, sample_key: sample_id, replicate_key: replicate_id}
+schema_additions: {measurement_sigma_suffix: _std}
+dag: []
+must_record: []

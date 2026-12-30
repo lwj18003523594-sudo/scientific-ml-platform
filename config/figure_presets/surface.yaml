@@ -1,0 +1,17 @@
+# 预设 B：表面工程与腐蚀期刊——规范第 11.1 节
+schema_version: 1
+id: surface
+widths_mm: {single: 90, double: 180}
+spines: [left, bottom, right, top]
+tick_direction: in
+minor_ticks: true
+axis_linewidth_pt: 0.75
+font_family: [Arial, Microsoft YaHei, PingFang SC, DejaVu Sans]
+font_size_pt: 8
+tick_size_pt: 7
+legend_size_pt: 7
+panel_label: {size_pt: 9, bold: true, style: "(a)"}
+line_width_pt: 1.0
+palette: okabe_ito
+formats: [png, svg, pdf, csv]
+dpi: 600

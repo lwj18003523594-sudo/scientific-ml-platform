@@ -1,0 +1,2138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face {
+    font-family: "MLP Times";
+    src: local("Times New Roman"), local("TimesNewRomanPSMT");
+    font-weight: 100 500;
+    font-style: normal;
+    unicode-range: U+0020-007E, U+00A0-00FF, U+0370-03FF, U+2013-2014, U+2030-2037, U+2070-209F, U+2200-22FF;
+    size-adjust: 108%;
+    ascent-override: 92%;
+    descent-override: 20%;
+    line-gap-override: 0%;
+  }
+  @font-face {
+    font-family: "MLP Times";
+    src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Times New Roman");
+    font-weight: 600 900;
+    font-style: normal;
+    unicode-range: U+0020-007E, U+00A0-00FF, U+0370-03FF, U+2013-2014, U+2030-2037, U+2070-209F, U+2200-22FF;
+    size-adjust: 108%;
+    ascent-override: 92%;
+    descent-override: 20%;
+    line-gap-override: 0%;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "MLP Times", "Times New Roman", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1;
+    background: transparent;
+    color: __TEXT__;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .wrap {
+    background: __SURFACE__;
+    border: 1px solid __HAIRLINE__;
+    border-radius: 14px;
+    padding: 16px 20px 15px;
+    box-shadow: 0 2px 12px rgba(31, 24, 12, 0.05);
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 11px;
+  }
+  .title-grp { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .title { font-size: 15.5px; font-weight: 600; color: __TEXT__; letter-spacing: -0.008em; }
+  .tag {
+    font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+    background: __ACCENT_SOFT__;
+    border: 1px solid rgba(212, 98, 59, 0.22);
+    color: __ACCENT_TEXT__;
+  }
+  .ctrls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  button, select {
+    font-family: inherit; font-size: 12px; font-weight: 500;
+    border: 1px solid __HAIRLINE__; border-radius: 8px;
+    background: __SURFACE2__; color: __TEXT__;
+    padding: 5px 12px; cursor: pointer; outline: none;
+    transition: background 0.18s cubic-bezier(.22,1,.36,1), border-color 0.18s cubic-bezier(.22,1,.36,1), transform 0.16s cubic-bezier(.22,1,.36,1), filter 0.16s ease;
+  }
+  button.primary {
+    background: linear-gradient(135deg, #D4623B 0%, #B84B27 100%);
+    color: #FFFFFF; border-color: #B84B27; font-weight: 600;
+    box-shadow: 0 2px 8px rgba(169, 69, 38, 0.22);
+  }
+  button.rec { background: rgba(31, 138, 76, 0.12); color: #1F8A4C; border-color: rgba(31, 138, 76, 0.34); font-weight: 600; }
+  button.rec.recording { background: #C4291C; color: #FFFFFF; border-color: #C4291C; }
+  button:hover, select:hover { border-color: __ACCENT__; transform: translateY(-1px); }
+  button:active { transform: scale(0.98); }
+
+  .phase-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .phase-step {
+    font-size: 12px;
+    font-weight: 500;
+    color: __TEXT2__;
+    background: __SURFACE2__;
+    border: 1px solid __HAIRLINE__;
+    border-radius: 8px;
+    padding: 6px 10px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: background 0.2s cubic-bezier(.22,1,.36,1), color 0.2s ease, border-color 0.2s ease, transform 0.18s cubic-bezier(.22,1,.36,1);
+  }
+  .phase-step:hover { border-color: __ACCENT__; color: __TEXT__; transform: translateY(-1px); }
+  .phase-step.active {
+    background: __ACCENT_SOFT__;
+    color: __ACCENT_TEXT__;
+    border-color: __ACCENT__;
+    font-weight: 600;
+  }
+
+  .stage-grid {
+    display: grid;
+    grid-template-columns: 1.66fr 1.18fr;
+    gap: 14px;
+  }
+  @media (max-width: 960px) {
+    .stage-grid { grid-template-columns: 1fr; }
+    .phase-strip { display: none; }
+  }
+
+  .panel {
+    background: #141210;
+    border-radius: 12px;
+    border: 1px solid rgba(230, 213, 168, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.08), 0 10px 26px rgba(20, 16, 12, 0.18);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 独立顶栏与底栏：所有文字与色标严格置于三维画布外部，彻底杜绝任何文字遮挡三维模型！ */
+  .p-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background: rgba(28, 24, 21, 0.94);
+    border-bottom: 1px solid rgba(230, 213, 168, 0.16);
+    font-size: 11px;
+    color: #F5EFE4;
+    min-height: 29px;
+  }
+  .p-head .ph-title {
+    font-weight: 600;
+    color: #FFF8E0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .p-head .ph-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .p-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 12px;
+    background: rgba(15, 23, 42, 0.92);
+    border-top: 1px solid rgba(148, 163, 184, 0.15);
+    font-size: 10.5px;
+    color: #94A3B8;
+    min-height: 27px;
+  }
+  .p-foot span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 主舞台水平色标条（位于底部独立栏，绝不遮挡靶面） */
+  .cbar-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #CBD5E1;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .cbar-track {
+    position: relative;
+    width: 116px;
+    height: 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(226, 232, 240, 0.38);
+  }
+  .cbar-tm {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: #38BDF8;
+    border-radius: 1px;
+    pointer-events: none;
+  }
+
+  .main-box { height: 472px; }
+  .vp-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+  .gl-layer, .hud-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .hud-layer { pointer-events: none; }
+  .interactive { cursor: grab; }
+  .interactive:active { cursor: grabbing; }
+
+  .side-stack { display: grid; grid-template-rows: 1fr 1fr; gap: 12px; height: 472px; }
+  .sub-box { height: 100%; }
+  /* 右侧子视窗严格左右分栏：左 45% 纯净三维模型视口，右 55% 对齐参数表，零重叠！ */
+  .sub-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 45% 55%;
+    align-items: center;
+  }
+  .sub-vp {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-right: 1px solid rgba(148, 163, 184, 0.12);
+  }
+  .kv-list {
+    padding: 6px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  .kv-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.38;
+    font-variant-numeric: tabular-nums;
+  }
+  .kv-row .k { color: #94A3B8; white-space: nowrap; }
+  .kv-row .v { color: #F8FAFC; font-weight: 600; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .scrub {
+    display: flex; align-items: center; gap: 12px; margin-top: 10px;
+    padding: 7px 14px; border-radius: 10px; background: __SURFACE2__; border: 1px solid __HAIRLINE__;
+  }
+  .scrub label { font-size: 12px; font-weight: 600; color: __TEXT2__; white-space: nowrap; }
+  .scrub input[type="range"] { flex: 1; accent-color: __ACCENT__; cursor: pointer; }
+  .scrub .readout { font-size: 12px; font-weight: 600; color: __TEXT__; min-width: 310px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .legend-row {
+    display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: center;
+    margin-top: 8px; font-size: 11.5px; color: __TEXT2__;
+  }
+  .legend-row span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="title-grp">
+      <span class="title" id="stageTitle">三维喷涂演化</span>
+      <span class="tag" id="matTag"></span>
+    </div>
+    <div class="ctrls">
+      <button id="btnPlay" class="primary">暂停</button>
+      <select id="selField" title="切换粒子着色物理场">
+        <option value="temp" selected>表面温度 Ts</option>
+        <option value="melt">体积熔融 χl</option>
+        <option value="vel">飞行速度 v</option>
+        <option value="ox" id="optFieldOx">氧化质量分数</option>
+      </select>
+      <select id="selCam" title="切换三维视角">
+        <option value="iso" selected>等轴测</option>
+        <option value="side">正视剖面</option>
+        <option value="nozzle">喷口特写</option>
+        <option value="target">靶面喷斑</option>
+      </select>
+      <select id="selTrack" title="同源追踪代表颗粒 ID">
+        <option value="d50" selected id="optD50">ID#d50</option>
+        <option value="d10" id="optD10">ID#d10</option>
+        <option value="d90" id="optD90">ID#d90</option>
+      </select>
+      <select id="selSpeed" title="慢放倍速调节">
+        <option value="0.35">0.35x</option>
+        <option value="0.75" selected>0.75x</option>
+        <option value="1.25">1.25x</option>
+      </select>
+      <button id="btnRec" class="rec">导出视频</button>
+    </div>
+  </div>
+
+  <div class="phase-strip" id="phaseStrip">
+    <div class="phase-step" data-idx="0" title="点击查看电弧射流喷口场">① 电弧射流</div>
+    <div class="phase-step" data-idx="1" id="phStep1" title="点击查看注入穿透与尺寸分离">② 载气送粉</div>
+    <div class="phase-step" data-idx="2" title="点击查看核心加热与核壳熔化">③ 加速熔化</div>
+    <div class="phase-step" data-idx="3" title="点击锁定 z = L 核对终态与撞击交接">④ 冲击铺展</div>
+    <div class="phase-step" data-idx="4" title="点击查看靶面偏心喷斑与基体热场">⑤ 凝固成形</div>
+  </div>
+
+  <div class="stage-grid">
+    <!-- 左：主三维射流与颗粒群舞台（文字全部移入上下独立边栏） -->
+    <div class="panel main-box" id="boxMain">
+      <div class="p-head">
+        <span class="ph-title" id="mainHeadLeft"></span>
+        <span class="ph-badge" id="mainHeadRight"></span>
+      </div>
+      <div class="vp-wrap">
+        <canvas id="glMain" class="gl-layer interactive"></canvas>
+        <canvas id="hudMain" class="hud-layer"></canvas>
+      </div>
+      <div class="p-foot">
+        <span id="mainFootLeft"></span>
+        <div class="cbar-inline">
+          <span id="cbarUnit">Ts (°C)</span>
+          <span id="cbarMin">100</span>
+          <div class="cbar-track" id="cbarTrack">
+            <div class="cbar-tm" id="cbarTm"></div>
+          </div>
+          <span id="cbarMax">4500</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：上下双剖切视窗（左纯净三维视口 + 右结构化参数列，永不遮挡） -->
+    <div class="side-stack">
+      <div class="panel sub-box" id="boxCore">
+        <div class="p-head">
+          <span class="ph-title" id="coreTitle">7/8 球体核壳切面</span>
+          <span class="ph-badge" id="coreBadge"></span>
+        </div>
+        <div class="sub-body">
+          <div class="sub-vp">
+            <canvas id="glCore" class="gl-layer interactive"></canvas>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="k">表面 / 球心</span><span class="v" id="cKv1"></span></div>
+            <div class="kv-row"><span class="k">毕奥数 Bi</span><span class="v" id="cKv2"></span></div>
+            <div class="kv-row"><span class="k">液相体积(质量)</span><span class="v" id="cKv3"></span></div>
+            <div class="kv-row"><span class="k">未熔核 / Tg</span><span class="v" id="cKv4"></span></div>
+            <div class="kv-row"><span class="k">热流 qs / 前沿 vi</span><span class="v" id="cKv5"></span></div>
+            <div class="kv-row"><span class="k">驻留 / 系综带</span><span class="v" id="cKv6"></span></div>
+          </div>
+        </div>
+        <div class="p-foot">
+          <span id="coreFoot"></span>
+        </div>
+      </div>
+
+      <div class="panel sub-box" id="boxSplat">
+        <div class="p-head">
+          <span class="ph-title" id="splatTitle">撞击层片半剖形貌</span>
+          <span class="ph-badge" id="splatBadge"></span>
+        </div>
+        <div class="sub-body">
+          <div class="sub-vp">
+            <canvas id="glSplat" class="gl-layer interactive"></canvas>
+          </div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="k">扁平比 ξ [区间]</span><span class="v" id="sKv1"></span></div>
+            <div class="kv-row"><span class="k">法向速度 / 基体</span><span class="v" id="sKv2"></span></div>
+            <div class="kv-row"><span class="k" id="sLbl3">片径 D / 片厚 e</span><span class="v" id="sKv3"></span></div>
+            <div class="kv-row"><span class="k">凝固时间 [区间]</span><span class="v" id="sKv4"></span></div>
+            <div class="kv-row"><span class="k">终点液相 / 界面</span><span class="v" id="sKv5"></span></div>
+            <div class="kv-row"><span class="k" id="sLbl6">有效径 / 接触热阻</span><span class="v" id="sKv6"></span></div>
+          </div>
+        </div>
+        <div class="p-foot">
+          <span id="splatFoot"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrub">
+    <label for="zSlider">轴向探测截面 z</label>
+    <input type="range" id="zSlider" min="0" max="1000" value="460">
+    <div class="readout" id="zReadout"></div>
+  </div>
+
+  <div class="legend-row">
+    <span><i class="dot" style="background:#7F1D1D"></i>固态未熔核</span>
+    <span><i class="dot" style="background:#FDE047"></i>熔融液壳</span>
+    <span><i class="dot" style="background:#38BDF8"></i>Stefan 相界面 / Tm 刻度</span>
+    <span>拖拽任意三维视窗可旋转 · 滚轮缩放 · 点击上方 ①–⑤ 定格对应阶段</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  const DATA = __SIM_JSON__;
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let playing = !prefersReduced;
+  let speed = 0.75;
+  let fieldMode = 'temp';
+  let trackKey = 'd50';
+  let probeProgress = 0.46;
+  let splatCycle = 0.72;
+
+  let camMain = { yaw: -0.46, pitch: 0.23, zoom: 0.96, panX: -0.06 };
+  let camCore = { yaw: 0.68, pitch: 0.44 };
+  let camSplat = { yaw: 0.36, pitch: 0.42 };
+
+  const worldPerMm = 1.88 / Math.max(40, DATA.L_mm);
+  const physRadWorld = (DATA.impacts.d50.d_um * 1e-3 * 0.5) * worldPerMm;
+  const visMagFactor = Math.max(10, Math.round(0.0138 / Math.max(1e-5, physRadWorld)));
+  const T_SCALE_MIN = 100;
+  const T_SCALE_MAX = Math.max(3600, Math.ceil((DATA.Tdeg + 100) / 500) * 500);
+
+  const stageTitle = document.getElementById('stageTitle');
+  const matTag = document.getElementById('matTag');
+  const phStep1 = document.getElementById('phStep1');
+  stageTitle.textContent = DATA.is_wire ? '送丝雾化（PTWA）三维演化' : '送粉喷涂（APS）三维演化';
+  matTag.textContent = DATA.powder_key + ' · Tm ' + Math.round(DATA.Tm) + ' °C · 靶距 ' + Math.round(DATA.L_mm) + ' mm';
+  phStep1.textContent = DATA.is_wire ? '② 丝端雾化' : '② 横流穿透';
+  if (!DATA.is_metal) {
+    const oxOpt = document.getElementById('optFieldOx');
+    if (oxOpt) oxOpt.textContent = '热损分数 deg';
+  }
+
+  document.getElementById('optD50').textContent = 'ID#d50 (' + Math.round(DATA.impacts.d50.d_um) + ' μm)';
+  document.getElementById('optD10').textContent = 'ID#d10 (' + Math.round(DATA.impacts.d10.d_um) + ' μm)';
+  document.getElementById('optD90').textContent = 'ID#d90 (' + Math.round(DATA.impacts.d90.d_um) + ' μm)';
+
+  // 初始化主舞台独立顶栏与底栏固定文案
+  const meta = DATA.meta || {};
+  const maNote = DATA.Ma_0 >= 0.85 ? (' · Ma ' + DATA.Ma_0.toFixed(2)) : '';
+  document.getElementById('mainHeadLeft').textContent =
+    'Pel ' + DATA.P_gross_kW.toFixed(1) + ' kW · η ' + Math.round(DATA.eta * 100) + '% → 净入弧 ' +
+    DATA.P_eff_kW.toFixed(1) + ' kW · 喷口 ~' + (Math.round(DATA.Tex_C / 100) * 100) + ' °C' + maNote;
+  const hRight = document.getElementById('mainHeadRight');
+  hRight.textContent =
+    (meta.fidelity || 'L0') + '·' + (meta.radial || 'R2') + ' · 放大 ×' + visMagFactor +
+    ' · 守恒 ' + (meta.inv_txt || '14/14') + (meta.inv_ok === false ? '!' : '✓');
+  hRight.style.color = meta.inv_ok === false ? '#FCA5A5' : '#A7F3D0';
+  hRight.style.borderColor = meta.inv_ok === false ? 'rgba(248,113,113,0.5)' : 'rgba(52,211,153,0.4)';
+
+  const winPrefix = DATA.win_note === 'low_enthalpy' ? '最高熔融区 ' : '推荐靶距窗 ';
+  document.getElementById('mainFootLeft').textContent =
+    '飞行慢放 ×3×10³ · 拖尾 35μs · ' + winPrefix + Math.round(DATA.win[0]) + '–' + Math.round(DATA.win[1]) +
+    ' mm · Tsub ' + Math.round(DATA.Tsub_C) + ' °C';
+
+  const btnPlay = document.getElementById('btnPlay');
+  const selField = document.getElementById('selField');
+  const selCam = document.getElementById('selCam');
+  const selTrack = document.getElementById('selTrack');
+  const selSpeed = document.getElementById('selSpeed');
+  const btnRec = document.getElementById('btnRec');
+  const zSlider = document.getElementById('zSlider');
+  const zReadout = document.getElementById('zReadout');
+  const phaseSteps = Array.from(document.querySelectorAll('#phaseStrip .phase-step'));
+
+  function syncPlayBtn(){ btnPlay.textContent = playing ? '暂停' : '继续'; }
+  syncPlayBtn();
+
+  function applyCamPreset(v){
+    if (v === 'iso') { camMain = { yaw: -0.46, pitch: 0.23, zoom: 0.96, panX: -0.06 }; }
+    else if (v === 'side') { camMain = { yaw: 0.0, pitch: 0.03, zoom: 0.98, panX: -0.05 }; }
+    else if (v === 'nozzle') { camMain = { yaw: -0.40, pitch: 0.22, zoom: 1.48, panX: -0.58 }; }
+    else if (v === 'target') { camMain = { yaw: -1.05, pitch: 0.22, zoom: 1.20, panX: 0.34 }; }
+  }
+
+  let vMaxRef = 260;
+  for (const k of ['d10', 'd50', 'd90']) {
+    for (const v of DATA.traj[k].vp) if (v > vMaxRef) vMaxRef = v;
+  }
+  vMaxRef = Math.ceil(vMaxRef / 20) * 20;
+
+  function syncColorbarDOM(){
+    const unitEl = document.getElementById('cbarUnit');
+    const minEl = document.getElementById('cbarMin');
+    const maxEl = document.getElementById('cbarMax');
+    const trackEl = document.getElementById('cbarTrack');
+    const tmEl = document.getElementById('cbarTm');
+    if (fieldMode === 'melt') {
+      unitEl.textContent = 'χl(%)';
+      minEl.textContent = '0';
+      maxEl.textContent = '100';
+      trackEl.style.background = 'linear-gradient(90deg,rgb(52,42,122),rgb(41,108,142),rgb(34,168,132),rgb(138,214,72),rgb(253,234,56))';
+      tmEl.style.display = 'none';
+    } else if (fieldMode === 'vel') {
+      unitEl.textContent = 'v(m/s)';
+      minEl.textContent = '0';
+      maxEl.textContent = String(vMaxRef);
+      trackEl.style.background = 'linear-gradient(90deg,rgb(48,84,206),rgb(34,186,232),rgb(92,236,118),rgb(248,188,38),rgb(216,46,28))';
+      tmEl.style.display = 'none';
+    } else if (fieldMode === 'ox') {
+      unitEl.textContent = DATA.is_metal ? 'fox(%)' : 'deg(%)';
+      minEl.textContent = '0';
+      maxEl.textContent = DATA.is_metal ? '8' : '15';
+      trackEl.style.background = 'linear-gradient(90deg,rgb(148,163,184),rgb(56,189,248),rgb(168,85,247),rgb(244,63,94))';
+      tmEl.style.display = 'none';
+    } else {
+      unitEl.textContent = 'Ts(°C)';
+      minEl.textContent = String(T_SCALE_MIN);
+      maxEl.textContent = String(T_SCALE_MAX);
+      trackEl.style.background = 'linear-gradient(90deg,rgb(22,18,58),rgb(108,24,98),rgb(196,52,45),rgb(245,134,22),rgb(252,224,68),rgb(255,253,232))';
+      const tmPct = Math.max(2, Math.min(98, ((DATA.Tm - T_SCALE_MIN) / Math.max(1, T_SCALE_MAX - T_SCALE_MIN)) * 100));
+      tmEl.style.display = 'block';
+      tmEl.style.left = tmPct.toFixed(1) + '%';
+    }
+  }
+  syncColorbarDOM();
+
+  btnPlay.addEventListener('click', function(){ playing = !playing; syncPlayBtn(); });
+  selField.addEventListener('change', function(){ fieldMode = selField.value || 'temp'; syncColorbarDOM(); });
+  selCam.addEventListener('change', function(){ applyCamPreset(selCam.value); });
+  selTrack.addEventListener('change', function(){ trackKey = selTrack.value || 'd50'; });
+  selSpeed.addEventListener('change', function(){ speed = parseFloat(selSpeed.value) || 0.75; });
+  zSlider.addEventListener('input', function(){
+    playing = false; syncPlayBtn();
+    probeProgress = parseFloat(zSlider.value) / 1000.0;
+    splatCycle = 0.84;
+  });
+
+  phaseSteps.forEach(function(el){
+    el.addEventListener('click', function(){
+      const idx = parseInt(el.getAttribute('data-idx') || '2', 10);
+      playing = false; syncPlayBtn();
+      if (idx === 0) { probeProgress = 0.04; selCam.value = 'nozzle'; applyCamPreset('nozzle'); }
+      else if (idx === 1) { probeProgress = 0.14; selCam.value = 'side'; applyCamPreset('side'); }
+      else if (idx === 2) { probeProgress = 0.52; selCam.value = 'iso'; applyCamPreset('iso'); }
+      else if (idx === 3) { probeProgress = 1.00; splatCycle = 0.78; selCam.value = 'iso'; applyCamPreset('iso'); }
+      else { probeProgress = 1.00; splatCycle = 0.94; selCam.value = 'target'; applyCamPreset('target'); }
+      zSlider.value = String(Math.round(probeProgress * 1000));
+    });
+  });
+
+  function bindOrbit(el, stateObj, allowZoom, minYaw, maxYaw){
+    let down = false, lx = 0, ly = 0;
+    el.addEventListener('pointerdown', function(e){
+      down = true; lx = e.clientX; ly = e.clientY;
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    el.addEventListener('pointermove', function(e){
+      if (!down) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+      stateObj.yaw = Math.max(minYaw, Math.min(maxYaw, stateObj.yaw + dx * 0.0065));
+      stateObj.pitch = Math.max(-0.32, Math.min(0.82, stateObj.pitch + dy * 0.0055));
+    });
+    el.addEventListener('pointerup', function(){ down = false; });
+    if (allowZoom) {
+      el.addEventListener('wheel', function(e){
+        e.preventDefault();
+        stateObj.zoom = Math.max(0.74, Math.min(1.80, stateObj.zoom - e.deltaY * 0.0007));
+      }, { passive: false });
+    }
+  }
+  bindOrbit(document.getElementById('glMain'), camMain, true, -1.45, 0.92);
+  bindOrbit(document.getElementById('glCore'), camCore, false, -3.14, 3.14);
+  bindOrbit(document.getElementById('glSplat'), camSplat, false, -1.40, 1.40);
+
+  function lerp3(a, b, t){
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * t),
+      Math.round(a[1] + (b[1] - a[1]) * t),
+      Math.round(a[2] + (b[2] - a[2]) * t)
+    ];
+  }
+  function sampleStops(stops, x){
+    const v = Math.max(0, Math.min(1, x));
+    for (let i = 0; i < stops.length - 1; i++) {
+      if (v <= stops[i + 1][0]) {
+        const f = (v - stops[i][0]) / Math.max(1e-6, stops[i + 1][0] - stops[i][0]);
+        return lerp3(stops[i][1], stops[i + 1][1], f);
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+  const INFERNO_STOPS = [
+    [0.00, [22, 18, 58]], [0.22, [108, 24, 98]], [0.45, [196, 52, 45]],
+    [0.68, [245, 134, 22]], [0.88, [252, 224, 68]], [1.00, [255, 253, 232]]
+  ];
+  const VIRIDIS_STOPS = [
+    [0.00, [52, 42, 122]], [0.28, [41, 108, 142]], [0.55, [34, 168, 132]],
+    [0.80, [138, 214, 72]], [1.00, [253, 234, 56]]
+  ];
+  const TURBO_STOPS = [
+    [0.00, [48, 84, 206]], [0.25, [34, 186, 232]], [0.50, [92, 236, 118]],
+    [0.75, [248, 188, 38]], [1.00, [216, 46, 28]]
+  ];
+  const OXIDE_STOPS = [
+    [0.00, [148, 163, 184]], [0.35, [56, 189, 248]],
+    [0.70, [168, 85, 247]], [1.00, [244, 63, 94]]
+  ];
+
+  function mapParticleRGB(st){
+    if (fieldMode === 'melt') return sampleStops(VIRIDIS_STOPS, st.fm);
+    if (fieldMode === 'vel') return sampleStops(TURBO_STOPS, st.vp / Math.max(50, vMaxRef));
+    if (fieldMode === 'ox') {
+      const val = DATA.is_metal ? (st.fox / 0.08) : (st.deg / 0.15);
+      return sampleStops(OXIDE_STOPS, val);
+    }
+    const tNorm = (st.Tsurf - T_SCALE_MIN) / Math.max(400, T_SCALE_MAX - T_SCALE_MIN);
+    return sampleStops(INFERNO_STOPS, tNorm);
+  }
+
+  function findZBracket(z_mm){
+    const zArr = DATA.z_mm;
+    const n = zArr.length;
+    if (z_mm <= zArr[0]) return { i0: 0, i1: 0, f: 0.0 };
+    if (z_mm >= zArr[n - 1]) return { i0: n - 1, i1: n - 1, f: 0.0 };
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (zArr[mid] <= z_mm) lo = mid; else hi = mid;
+    }
+    const span = Math.max(1e-6, zArr[hi] - zArr[lo]);
+    return { i0: lo, i1: hi, f: (z_mm - zArr[lo]) / span };
+  }
+  function lerpAt(arr, br){ return arr[br.i0] * (1.0 - br.f) + arr[br.i1] * br.f; }
+
+  function stateAt(key, z_mm){
+    const br = findZBracket(z_mm);
+    const tr = DATA.traj[key];
+    const Tp = lerpAt(tr.Tp, br);
+    const Tsurf = lerpAt(tr.Tsurf, br);
+    const Tcore = lerpAt(tr.Tcore, br);
+    const Tg = lerpAt(tr.Tg, br);
+    const ug = tr.ug ? lerpAt(tr.ug, br) : 0;
+    const Bi = lerpAt(tr.Bi, br);
+    const vp = lerpAt(tr.vp, br);
+    const y_mm = tr.y_mm ? lerpAt(tr.y_mm, br) : 0;
+    const fm = lerpAt(tr.fm, br);
+    const fm_m = tr.fm_m ? lerpAt(tr.fm_m, br) : fm;
+    const core = lerpAt(tr.core, br);
+    const crust = tr.crust ? lerpAt(tr.crust, br) : 0;
+    const deg = lerpAt(tr.deg, br);
+    const fox = tr.fox ? lerpAt(tr.fox, br) : 0;
+    const q_MW = tr.q_MW ? lerpAt(tr.q_MW, br) : 0;
+    const vi = tr.vi ? lerpAt(tr.vi, br) : 0;
+    const t_ms = lerpAt(tr.t_ms, br);
+    const sc = tr.sc ? tr.sc[br.f < 0.5 ? br.i0 : br.i1] : 'S0';
+
+    let Tr8 = new Float32Array(8);
+    if (tr.Tr && tr.Tr.length === DATA.z_mm.length) {
+      const r0 = tr.Tr[br.i0], r1 = tr.Tr[br.i1];
+      for (let k = 0; k < 8; k++) Tr8[k] = r0[k] * (1.0 - br.f) + r1[k] * br.f;
+    } else {
+      for (let k = 0; k < 8; k++) {
+        const x = k / 7.0;
+        Tr8[k] = Tcore + (Tsurf - Tcore) * x * x;
+      }
+    }
+    return { Tp, Tsurf, Tcore, Tr8, Tg, ug, Bi, vp, y_mm, fm, fm_m, core, crust, deg, fox, q_MW, vi, sc, t_ms };
+  }
+
+  function initGL(canvas){
+    const opts = { alpha: false, antialias: true, preserveDrawingBuffer: true };
+    return canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
+  }
+  function createProgram(gl, vsSrc, fsSrc){
+    function compile(type, src){
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.warn(gl.getShaderInfoLog(sh));
+        return null;
+      }
+      return sh;
+    }
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.warn(gl.getProgramInfoLog(prog));
+      return null;
+    }
+    return prog;
+  }
+
+  const QUAD_VS = `
+    attribute vec2 aPos;
+    varying vec2 vUV;
+    void main() {
+      vUV = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }
+  `;
+
+  const MAIN_FS = `
+    precision highp float;
+    varying vec2 vUV;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform vec3 uCamAngles;
+    uniform float uPanX;
+    uniform float uIsWire;
+    uniform float uFeedExt;
+    uniform float uProbeX;
+    uniform vec2 uWinX;
+    uniform float uPowerNorm;
+    uniform float uRestrikeAmp;
+    uniform float uSpotOffsetY;
+    uniform float uSubHeatNorm;
+
+    vec3 inferno(float t) {
+      float x = clamp(t, 0.0, 1.0);
+      vec3 c0 = vec3(0.086, 0.071, 0.227);
+      vec3 c1 = vec3(0.424, 0.094, 0.384);
+      vec3 c2 = vec3(0.769, 0.204, 0.176);
+      vec3 c3 = vec3(0.961, 0.525, 0.086);
+      vec3 c4 = vec3(0.988, 0.878, 0.267);
+      vec3 c5 = vec3(1.000, 0.992, 0.910);
+      if (x < 0.22) return mix(c0, c1, x / 0.22);
+      if (x < 0.45) return mix(c1, c2, (x - 0.22) / 0.23);
+      if (x < 0.68) return mix(c2, c3, (x - 0.45) / 0.23);
+      if (x < 0.88) return mix(c3, c4, (x - 0.68) / 0.20);
+      return mix(c4, c5, (x - 0.88) / 0.12);
+    }
+
+    float hash31(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.yzx + 33.33);
+      return fract((p.x + p.y) * p.z);
+    }
+    float noise3(vec3 p) {
+      vec3 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000 = hash31(i + vec3(0,0,0)), n100 = hash31(i + vec3(1,0,0));
+      float n010 = hash31(i + vec3(0,1,0)), n110 = hash31(i + vec3(1,1,0));
+      float n001 = hash31(i + vec3(0,0,1)), n101 = hash31(i + vec3(1,0,1));
+      float n011 = hash31(i + vec3(0,1,1)), n111 = hash31(i + vec3(1,1,1));
+      return mix(mix(mix(n000,n100,f.x), mix(n010,n110,f.x), f.x > -1.0 ? f.y : f.y),
+                 mix(mix(n001,n101,f.x), mix(n011,n111,f.x), f.y), f.z);
+    }
+    float smax(float a, float b, float k) {
+      float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+      return mix(b, a, h) + k * h * (1.0 - h);
+    }
+    float sdRoundBox(vec3 p, vec3 b, float r) {
+      vec3 q = abs(p) - b;
+      return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+    }
+    float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+      vec3 pa = p - a, ba = b - a;
+      float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+      return length(pa - ba * h) - r;
+    }
+    float sdCappedX(vec3 p, float x0, float x1, float r0, float r1) {
+      float f = clamp((p.x - x0) / max(1e-4, x1 - x0), 0.0, 1.0);
+      float r = mix(r0, r1, f);
+      vec2 d = vec2(length(p.yz) - r, abs(p.x - 0.5 * (x0 + x1)) - 0.5 * (x1 - x0));
+      return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+    }
+
+    vec2 mapSolid(vec3 p) {
+      float dRear = sdCappedX(p, -1.52, -1.15, 0.188, 0.184) - 0.003;
+      float dFlange = sdCappedX(p, -1.17, -1.12, 0.206, 0.206) - 0.003;
+      dRear = min(dRear, dFlange);
+
+      float dNoz = sdCappedX(p, -1.14, -0.92, 0.178, 0.126) - 0.002;
+      float rBore = mix(0.072, 0.047, smoothstep(-1.35, -1.04, p.x)) + 0.013 * smoothstep(-1.02, -0.91, p.x);
+      float dBore = length(p.yz) - rBore;
+      dRear = smax(dRear, -dBore, 0.0025);
+      dNoz = smax(dNoz, -dBore, 0.0025);
+
+      float cutBox = sdRoundBox(p - vec3(-1.21, 0.145, 0.145), vec3(0.275, 0.140, 0.140), 0.004);
+      dRear = smax(dRear, -cutBox, 0.003);
+      dNoz = smax(dNoz, -cutBox, 0.003);
+
+      float dGroove1 = length(vec2(length(p.yz) - 0.122, p.x + 1.07)) - 0.015;
+      float dGroove2 = length(vec2(length(p.yz) - 0.112, p.x + 1.00)) - 0.014;
+      dNoz = smax(dNoz, -min(dGroove1, dGroove2), 0.002);
+
+      vec2 res = (dRear < dNoz) ? vec2(dRear, 1.0) : vec2(dNoz, 2.0);
+
+      float dCath = sdCappedX(p, -1.50, -1.055, 0.036, 0.010);
+      if (dCath < res.x) res = vec2(dCath, 3.0);
+
+      if (uIsWire > 0.5) {
+        float dArm = sdCapsule(p, vec3(-1.14, 0.19, -0.02), vec3(-1.01, 0.30, -0.02), 0.020);
+        if (dArm < res.x) res = vec2(dArm, 1.0);
+        float dGuide = sdCapsule(p, vec3(-1.03, 0.33, -0.02), vec3(-0.91, 0.14, -0.01), 0.022);
+        if (dGuide < res.x) res = vec2(dGuide, 2.0);
+        float dWire = sdCapsule(p, vec3(-0.92, 0.15, -0.01), vec3(-0.84, 0.010, 0.0), 0.0085);
+        if (dWire < res.x) res = vec2(dWire, 7.0);
+      } else if (uFeedExt > -0.5) {
+        float ix = uFeedExt > 0.5 ? -0.875 : -0.995;
+        float dBracket = sdCapsule(p, vec3(-1.14, 0.19, 0.0), vec3(ix - 0.03, 0.25, 0.0), 0.017);
+        if (dBracket < res.x) res = vec2(dBracket, 1.0);
+        float tipY = uFeedExt > 0.5 ? 0.108 : 0.112;
+        float dInj = sdCapsule(p, vec3(ix - 0.04, 0.33, 0.0), vec3(ix, tipY, 0.0), 0.016);
+        if (dInj < res.x) res = vec2(dInj, 4.0);
+      }
+
+      float dSub = sdRoundBox(p - vec3(1.025, 0.0, 0.0), vec3(0.058, 0.40, 0.40), 0.014);
+      float dMount = sdRoundBox(p - vec3(1.12, -0.22, 0.0), vec3(0.05, 0.23, 0.14), 0.010);
+      dSub = min(dSub, dMount);
+      if (dSub < res.x) res = vec2(dSub, 5.0);
+
+      float ellipY = (p.y - uSpotOffsetY) * (abs(uSpotOffsetY) > 0.008 ? 0.86 : 1.0);
+      float rSpot = length(vec2(ellipY, p.z));
+      float coatThick = 0.017 * exp(-rSpot * rSpot / 0.058) * (0.90 + 0.10 * noise3(p * 36.0));
+      if (coatThick > 0.002) {
+        float dCoat = max(abs(p.x - (0.966 - 0.5 * coatThick)) - 0.5 * coatThick, rSpot - 0.32);
+        if (dCoat < res.x) res = vec2(dCoat, 6.0);
+      }
+      return res;
+    }
+
+    vec3 calcNormal(vec3 p) {
+      vec2 e = vec2(0.0012, -0.0012);
+      return normalize(
+        e.xyy * mapSolid(p + e.xyy).x +
+        e.yyx * mapSolid(p + e.yyx).x +
+        e.yxy * mapSolid(p + e.yxy).x +
+        e.xxx * mapSolid(p + e.xxx).x
+      );
+    }
+
+    float calcAO(vec3 pos, vec3 nor) {
+      float occ = 0.0, sca = 1.0;
+      for (int i = 0; i < 4; i++) {
+        float h = 0.014 + 0.042 * float(i);
+        float d = mapSolid(pos + h * nor).x;
+        occ += (h - d) * sca;
+        sca *= 0.65;
+      }
+      return clamp(1.0 - 2.3 * occ, 0.28, 1.0);
+    }
+
+    vec4 evalPlasma(vec3 p) {
+      if (p.x < -1.16 || p.x > 0.966) return vec4(0.0);
+      float zFrac = max(0.0, (p.x + 0.92) / 1.88);
+      float retPhase = fract(uTime * 2.8 - zFrac * 1.35);
+      float sawWave = (retPhase * 2.0 - 1.0) * exp(-zFrac * 1.4);
+      float arcMod = 1.0 + uRestrikeAmp * 0.85 * sawWave;
+
+      float stagFlare = 1.0 + 0.38 * smoothstep(0.86, 1.0, zFrac);
+      float jetR = (p.x < -0.92) ? 0.054 : ((0.048 + 0.225 * pow(zFrac, 0.84)) * stagFlare);
+      float r = length(vec2(p.y - 0.012 * uRestrikeAmp * sawWave * zFrac, p.z));
+      if (r > jetR * 1.45) return vec4(0.0);
+
+      float turb = noise3(vec3(p.x * 7.5 - uTime * 9.6, p.y * 11.0, p.z * 11.0));
+      float rNorm = r / max(0.015, jetR * (0.90 + 0.20 * turb * smoothstep(0.04, 0.38, zFrac)));
+      if (rNorm > 1.25) return vec4(0.0);
+
+      float radial = exp(-2.35 * rNorm * rNorm);
+      float axial = (p.x < -0.92)
+        ? smoothstep(-1.14, -1.03, p.x) * 1.28 * arcMod
+        : pow(1.0 + zFrac * 3.15, -0.92) * arcMod;
+
+      float Tnorm = clamp(radial * axial * (0.94 + 0.36 * uPowerNorm), 0.0, 1.42);
+      if (Tnorm < 0.022) return vec4(0.0);
+
+      vec3 col = inferno(clamp(0.28 + 0.68 * Tnorm, 0.0, 1.0));
+      col = mix(col, vec3(0.56, 0.88, 1.00), smoothstep(0.62, 1.15, Tnorm) * 0.72);
+
+      if (uIsWire > 0.5) {
+        float dTip = length(p - vec3(-0.835, 0.01, 0.0));
+        float tipGlow = exp(-dTip * dTip / 0.0018);
+        col = mix(col, vec3(1.0, 0.96, 0.78), clamp(tipGlow, 0.0, 1.0));
+        Tnorm = max(Tnorm, tipGlow * 1.25);
+      }
+      float dens = pow(clamp(Tnorm, 0.0, 1.3), 1.28) * 2.75;
+      return vec4(col, dens);
+    }
+
+    void main() {
+      vec2 uv = (vUV - 0.5) * 2.0;
+      uv.x *= uRes.x / max(1.0, uRes.y);
+
+      vec3 bg = mix(vec3(0.092, 0.134, 0.202), vec3(0.038, 0.055, 0.090), clamp(length(uv) * 0.58, 0.0, 1.0));
+
+      float yaw = uCamAngles.x, pitch = uCamAngles.y, zoom = uCamAngles.z;
+      float cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch);
+      vec3 target = vec3(uPanX, -0.02, 0.0);
+      float distCam = 2.95 / zoom;
+      vec3 ro = target + vec3(sy * cp, sp, cy * cp) * distCam;
+      vec3 fwd = normalize(target - ro);
+      vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+      vec3 up = cross(right, fwd);
+      vec3 rd = normalize(fwd * 2.15 + uv.x * right + uv.y * up);
+
+      float tMax = 6.2;
+      float tHit = tMax;
+      float matId = 0.0;
+      float t = 0.25, tPrev = 0.25;
+      for (int i = 0; i < 76; i++) {
+        vec3 pos = ro + rd * t;
+        vec2 h = mapSolid(pos);
+        if (h.x < 0.0012) {
+          float a = tPrev, b = t;
+          for (int k = 0; k < 4; k++) {
+            float m = 0.5 * (a + b);
+            if (mapSolid(ro + rd * m).x < 0.0012) b = m; else a = m;
+          }
+          tHit = b;
+          matId = mapSolid(ro + rd * b).y;
+          break;
+        }
+        tPrev = t;
+        t += max(0.006, h.x * 0.78);
+        if (t > tMax) break;
+      }
+
+      vec3 col = bg;
+
+      if (rd.y < -0.001) {
+        float tFloor = (-0.46 - ro.y) / rd.y;
+        if (tFloor > 0.0 && tFloor < tHit) {
+          vec3 fp = ro + rd * tFloor;
+          if (abs(fp.x) < 1.65 && abs(fp.z) < 0.72) {
+            float lw = clamp(0.010 * tFloor, 0.013, 0.050);
+            vec2 g = smoothstep(lw, 0.0, abs(fract(fp.xz * vec2(4.25, 4.25) + 0.5) - 0.5));
+            float line = max(g.x, g.y);
+            float fade = (1.0 - smoothstep(0.95, 1.65, abs(fp.x))) * (1.0 - smoothstep(0.42, 0.72, abs(fp.z)));
+            float jetGlow = exp(-fp.z * fp.z * 8.5) * smoothstep(-1.0, -0.55, fp.x) * (1.0 - smoothstep(0.25, 1.05, fp.x));
+            col += vec3(0.18, 0.27, 0.40) * line * 0.25 * fade;
+            col += vec3(0.09, 0.24, 0.48) * jetGlow * 0.22;
+            if (fp.x >= uWinX.x && fp.x <= min(0.95, uWinX.y) && abs(fp.z) < 0.40) {
+              col = mix(col, vec3(0.08, 0.44, 0.32), 0.18 * fade);
+            }
+          }
+        }
+      }
+
+      if (matId > 0.5) {
+        vec3 pos = ro + rd * tHit;
+        vec3 nor = calcNormal(pos);
+        vec3 V = -rd;
+        float ao = calcAO(pos, nor);
+
+        vec3 baseCol = vec3(0.55);
+        float rough = 0.28;
+        float metal = 0.88;
+        vec3 emissive = vec3(0.0);
+
+        if (matId < 1.5) {
+          float finTex = 0.90 + 0.10 * smoothstep(-0.3, 0.3, sin(pos.x * 110.0)) * step(-1.48, pos.x) * step(pos.x, -1.20);
+          baseCol = vec3(0.64, 0.69, 0.76) * finTex;
+          rough = 0.26;
+        } else if (matId < 2.5) {
+          baseCol = vec3(0.92, 0.55, 0.35);
+          rough = 0.20;
+          float inGroove1 = length(vec2(length(pos.yz) - 0.122, pos.x + 1.07));
+          float inGroove2 = length(vec2(length(pos.yz) - 0.112, pos.x + 1.00));
+          if (min(inGroove1, inGroove2) < 0.017 && pos.y > 0.0 && pos.z > 0.0) {
+            baseCol = vec3(0.14, 0.68, 0.96); metal = 0.25; rough = 0.15;
+            emissive += vec3(0.05, 0.26, 0.46);
+          } else {
+            float boreHeat = smoothstep(0.092, 0.048, length(pos.yz)) * smoothstep(-1.15, -0.92, pos.x);
+            emissive += vec3(0.88, 0.44, 0.12) * boreHeat * 0.52;
+          }
+        } else if (matId < 3.5) {
+          baseCol = vec3(0.46, 0.48, 0.54);
+          float tipHot = smoothstep(-1.20, -1.055, pos.x);
+          emissive += mix(vec3(0.95, 0.35, 0.05), vec3(1.45, 1.30, 0.98), tipHot) * tipHot * 1.45;
+        } else if (matId < 4.5) {
+          baseCol = vec3(0.88, 0.74, 0.40); rough = 0.24;
+        } else if (matId < 5.5) {
+          float grit = 0.94 + 0.06 * noise3(pos * 90.0);
+          baseCol = vec3(0.38, 0.43, 0.51) * grit;
+          rough = 0.40;
+          if (pos.x < 0.982) {
+            float rSub = length(vec2(pos.y - uSpotOffsetY * 0.5, pos.z));
+            float heatFoot = exp(-rSub * rSub / 0.088) * clamp(uSubHeatNorm, 0.15, 1.15);
+            emissive += inferno(heatFoot * 0.72) * heatFoot * 0.58;
+          }
+        } else if (matId < 6.5) {
+          float lam = 0.90 + 0.10 * noise3(pos * 95.0);
+          baseCol = vec3(0.85, 0.75, 0.50) * lam;
+          rough = 0.34;
+          float rSub = length(vec2((pos.y - uSpotOffsetY) * 0.88, pos.z));
+          emissive += inferno(0.64 * exp(-rSub * rSub / 0.055) * clamp(uSubHeatNorm + 0.2, 0.3, 1.1)) * 0.28;
+        } else {
+          baseCol = vec3(0.84, 0.87, 0.92);
+          float meltTip = smoothstep(-0.90, -0.84, pos.x);
+          emissive += vec3(1.35, 0.98, 0.48) * meltTip;
+        }
+
+        vec3 L1 = normalize(vec3(-0.40, 0.78, 0.47));
+        vec3 L2 = normalize(vec3(0.65, -0.22, 0.72));
+        vec3 L3 = normalize(vec3(-0.22, 0.36, -0.90));
+
+        float diff1 = max(dot(nor, L1), 0.0);
+        float diff2 = max(dot(nor, L2), 0.0) * 0.40;
+        float rim = pow(1.0 - max(dot(nor, V), 0.0), 3.2) * 0.42;
+
+        vec3 H1 = normalize(L1 + V);
+        float specPow = mix(96.0, 16.0, rough);
+        float spec1 = pow(max(dot(nor, H1), 0.0), specPow) * (1.22 - rough);
+        vec3 H3 = normalize(L3 + V);
+        float spec3 = pow(max(dot(nor, H3), 0.0), 30.0) * 0.36;
+
+        vec3 F0 = mix(vec3(0.04), baseCol, metal);
+        vec3 diffuse = baseCol * (1.0 - 0.64 * metal) * (0.24 + diff1 * 0.85 + diff2);
+        vec3 specular = F0 * (spec1 + spec3 + rim * 0.62);
+        col = (diffuse + specular) * ao + emissive;
+      }
+
+      float tEnd = min(tHit, 4.4);
+      float tStart = 0.55;
+      int STEPS = 44;
+      float dt = (tEnd - tStart) / float(STEPS);
+      if (dt > 0.001) {
+        vec3 accumC = vec3(0.0);
+        float trans = 1.0;
+        for (int i = 0; i < 44; i++) {
+          float ts = tStart + (float(i) + 0.5) * dt;
+          vec3 sp = ro + rd * ts;
+          vec4 pl = evalPlasma(sp);
+          if (pl.a > 0.001) {
+            float aStep = 1.0 - exp(-pl.a * dt * 2.25);
+            accumC += trans * pl.rgb * aStep * 1.45;
+            trans *= (1.0 - aStep * 0.50);
+          }
+        }
+        col = col * trans + accumC;
+      }
+
+      if (abs(rd.x) > 0.001) {
+        float tSlice = (uProbeX - ro.x) / rd.x;
+        if (tSlice > 0.0 && tSlice < tHit) {
+          vec3 sp = ro + rd * tSlice;
+          float rr = length(sp.yz);
+          if (rr < 0.275) {
+            float ring = smoothstep(0.006, 0.0, abs(rr - 0.27)) + 0.30 * smoothstep(0.004, 0.0, abs(rr - 0.135));
+            col += vec3(0.56, 0.86, 1.0) * (0.05 + 0.55 * ring);
+          }
+        }
+      }
+
+      col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // 右上 7/8 球体视口：独占左侧 45% 正方框并严格居中于 vUV=(0.50, 0.50)
+  const CORE_FS = `
+    precision highp float;
+    varying vec2 vUV;
+    uniform vec2 uRes;
+    uniform vec2 uAngles;
+    uniform float uTr[8];
+    uniform float uTsurf;
+    uniform float uTm;
+    uniform float uTdeg;
+    uniform float uFm;
+    uniform float uCoreR;
+    uniform float uCrustR;
+    uniform float uDeg;
+    uniform float uHeating;
+    uniform float uTime;
+
+    vec3 inferno(float t) {
+      float x = clamp(t, 0.0, 1.0);
+      vec3 c0 = vec3(0.11, 0.09, 0.27);
+      vec3 c1 = vec3(0.46, 0.11, 0.39);
+      vec3 c2 = vec3(0.79, 0.22, 0.17);
+      vec3 c3 = vec3(0.96, 0.54, 0.09);
+      vec3 c4 = vec3(0.99, 0.88, 0.28);
+      vec3 c5 = vec3(1.00, 0.99, 0.92);
+      if (x < 0.22) return mix(c0, c1, x / 0.22);
+      if (x < 0.45) return mix(c1, c2, (x - 0.22) / 0.23);
+      if (x < 0.68) return mix(c2, c3, (x - 0.45) / 0.23);
+      if (x < 0.88) return mix(c3, c4, (x - 0.68) / 0.20);
+      return mix(c4, c5, (x - 0.88) / 0.12);
+    }
+
+    float hash3(vec3 p) {
+      p = fract(p * 0.1031);
+      p += dot(p, p.yzx + 31.32);
+      return fract((p.x + p.y) * p.z);
+    }
+
+    float evalRadialT(float rNorm) {
+      float pos = clamp(rNorm, 0.0, 1.0) * 7.0;
+      float f = fract(pos);
+      if (pos < 1.0) return mix(uTr[0], uTr[1], f);
+      if (pos < 2.0) return mix(uTr[1], uTr[2], f);
+      if (pos < 3.0) return mix(uTr[2], uTr[3], f);
+      if (pos < 4.0) return mix(uTr[3], uTr[4], f);
+      if (pos < 5.0) return mix(uTr[4], uTr[5], f);
+      if (pos < 6.0) return mix(uTr[5], uTr[6], f);
+      return mix(uTr[6], uTr[7], f);
+    }
+
+    float tempToVisualScale(float T_C, bool isLiquidZone) {
+      if (!isLiquidZone) {
+        float f = clamp((T_C - 25.0) / max(200.0, uTm - 25.0), 0.0, 1.0);
+        return mix(0.08, 0.50, pow(f, 0.85));
+      } else {
+        float f = clamp((T_C - uTm) / max(180.0, uTdeg - uTm), 0.0, 1.0);
+        return mix(0.68, 0.99, pow(f, 0.78));
+      }
+    }
+
+    vec3 shadeRay(vec3 ro, vec3 rd, vec2 uv) {
+      float R = 0.92;
+      vec3 bg = mix(vec3(0.092, 0.134, 0.202), vec3(0.038, 0.055, 0.090), clamp(length(vUV - 0.5) * 1.35, 0.0, 1.0));
+
+      float rScr = length(uv);
+      float streamWave = sin((uv.y * 8.0) + sin(uv.x * 2.8 - uTime * 3.5) * 1.4);
+      float streamMask = smoothstep(0.92, 0.99, streamWave) * exp(-abs(rScr - 1.04) * 4.5) * 0.22;
+      vec3 streamCol = uHeating > 0.5 ? vec3(0.38, 0.80, 1.0) : vec3(0.95, 0.58, 0.22);
+      bool surfLiq = (uFm > 0.02) && (uCrustR < 0.015);
+      float surfScale = tempToVisualScale(uTsurf, surfLiq);
+      float halo = exp(-max(0.0, rScr - 0.86) * 5.0) * (0.18 + 0.35 * surfScale);
+      vec3 haloCol = (uDeg > 0.06) ? vec3(0.30, 0.78, 1.0) : inferno(surfScale);
+      vec3 col = bg + haloCol * halo * 0.45 + streamCol * streamMask;
+
+      float b = dot(ro, rd);
+      float c = dot(ro, ro) - R * R;
+      float disc = b * b - c;
+      if (disc <= 0.0) return col;
+
+      float sq = sqrt(disc);
+      float t0 = -b - sq;
+      float t1 = -b + sq;
+      if (t1 <= 0.0) return col;
+
+      float tHit = -1.0;
+      vec3 nor = vec3(0.0);
+      bool isCut = false;
+
+      vec3 p0 = ro + rd * max(0.0, t0);
+      if (t0 > 0.0 && !(p0.x > 0.0 && p0.y > 0.0 && p0.z > 0.0)) {
+        tHit = t0;
+        nor = normalize(p0);
+        isCut = false;
+      } else {
+        float tBest = 1e9;
+        vec3 nBest = vec3(0.0);
+        float tMin = max(0.0, t0);
+
+        if (abs(rd.x) > 1e-6) {
+          float tx = -ro.x / rd.x;
+          vec3 px = ro + rd * tx;
+          if (tx >= tMin - 1e-4 && tx <= t1 && px.y >= -1e-4 && px.z >= -1e-4 && dot(px, px) <= R * R + 1e-4) {
+            if (tx < tBest) { tBest = tx; nBest = vec3(1.0, 0.0, 0.0); }
+          }
+        }
+        if (abs(rd.y) > 1e-6) {
+          float ty = -ro.y / rd.y;
+          vec3 py = ro + rd * ty;
+          if (ty >= tMin - 1e-4 && ty <= t1 && py.x >= -1e-4 && py.z >= -1e-4 && dot(py, py) <= R * R + 1e-4) {
+            if (ty < tBest) { tBest = ty; nBest = vec3(0.0, 1.0, 0.0); }
+          }
+        }
+        if (abs(rd.z) > 1e-6) {
+          float tz = -ro.z / rd.z;
+          vec3 pz = ro + rd * tz;
+          if (tz >= tMin - 1e-4 && tz <= t1 && pz.x >= -1e-4 && pz.y >= -1e-4 && dot(pz, pz) <= R * R + 1e-4) {
+            if (tz < tBest) { tBest = tz; nBest = vec3(0.0, 0.0, 1.0); }
+          }
+        }
+        if (tBest < 1e8) {
+          tHit = tBest;
+          nor = nBest;
+          isCut = true;
+        }
+      }
+
+      if (tHit < 0.0) return col;
+
+      vec3 p = ro + rd * tHit;
+      float rNorm = clamp(length(p) / R, 0.0, 1.0);
+      vec3 L1 = normalize(vec3(-0.32, 0.78, 0.54));
+      vec3 L2 = normalize(vec3(0.72, 0.28, 0.63));
+      vec3 V = -rd;
+
+      if (isCut) {
+        float rc = clamp(uCoreR, 0.0, 1.0);
+        float rOuterSol = 1.0 - clamp(uCrustR, 0.0, 0.5);
+        bool inLiquid = (uFm >= 0.995 && uCrustR < 0.015) || (uFm > 0.005 && rNorm >= rc && rNorm <= rOuterSol);
+        float localT = evalRadialT(rNorm);
+
+        float vScale = tempToVisualScale(localT, inLiquid);
+        vec3 fieldCol = inferno(vScale);
+
+        if (!inLiquid) {
+          float grain = hash3(floor(p * 22.0));
+          fieldCol *= (0.85 + 0.22 * grain);
+        }
+
+        float iso = abs(fract(rNorm * 5.0) - 0.5);
+        float isoLine = 1.0 - smoothstep(0.0, 0.042, iso);
+        fieldCol = mix(fieldCol, fieldCol * 0.66, isoLine * 0.36);
+
+        if (uFm > 0.01 && rc > 0.02 && rc < 0.985) {
+          float dSt = abs(rNorm - rc);
+          float stefanGlow = 1.0 - smoothstep(0.0, 0.032, dSt);
+          float stefanCore = 1.0 - smoothstep(0.0, 0.012, dSt);
+          fieldCol = mix(fieldCol, vec3(0.22, 0.88, 1.00), stefanGlow * 0.65);
+          fieldCol = mix(fieldCol, vec3(1.00, 0.99, 0.92), stefanCore * 0.92);
+        }
+        if (uCrustR > 0.015 && rOuterSol > rc + 0.03) {
+          float dSt2 = abs(rNorm - rOuterSol);
+          float glow2 = 1.0 - smoothstep(0.0, 0.028, dSt2);
+          fieldCol = mix(fieldCol, vec3(0.38, 0.82, 1.00), glow2 * 0.72);
+        }
+
+        float faceShade = (nor.y > 0.5) ? 1.02 : ((nor.z > 0.5) ? 0.83 : 0.66);
+        float distXAxis = length(vec2(p.y, p.z));
+        float distYAxis = length(vec2(p.x, p.z));
+        float distZAxis = length(vec2(p.x, p.y));
+        float axisLine = smoothstep(0.018, 0.003, min(distXAxis, min(distYAxis, distZAxis)));
+        float rimArc = smoothstep(0.968, 0.996, rNorm);
+        return fieldCol * faceShade + vec3(0.88, 0.94, 1.0) * (axisLine * 0.42 + rimArc * 0.55);
+      } else {
+        vec3 surfBase = (uDeg > 0.06) ? vec3(0.52, 0.86, 1.0) : inferno(surfScale);
+        float diff = 0.30 + 0.70 * max(dot(nor, L1), 0.0) + 0.26 * max(dot(nor, L2), 0.0);
+        vec3 H = normalize(L1 + V);
+        float spec = pow(max(dot(nor, H), 0.0), surfLiq ? 58.0 : 22.0) * (surfLiq ? 0.52 : 0.22);
+        float rim = pow(1.0 - max(dot(nor, V), 0.0), 3.0) * 0.34;
+        return surfBase * (0.46 + 0.62 * diff) + vec3(1.0, 0.97, 0.90) * spec + surfBase * rim;
+      }
+    }
+
+    void main() {
+      float cy = cos(uAngles.x), sy = sin(uAngles.x), cp = cos(uAngles.y), sp = sin(uAngles.y);
+      vec3 ro = vec3(sy * cp, sp, cy * cp) * 2.55;
+      vec3 fwd = normalize(-ro);
+      vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+      vec3 up = cross(right, fwd);
+      float aspect = uRes.x / max(1.0, uRes.y);
+
+      vec3 tot = vec3(0.0);
+      for (int s = 0; s < 4; s++) {
+        vec2 off = (s == 0) ? vec2(-0.375, -0.125) :
+                   ((s == 1) ? vec2(0.125, -0.375) :
+                   ((s == 2) ? vec2(0.375, 0.125) : vec2(-0.125, 0.375)));
+        vec2 subUV = vUV + off / max(vec2(1.0), uRes);
+        vec2 uv = (subUV - vec2(0.50, 0.50)) * 2.0;
+        uv.x *= aspect;
+        vec3 rd = normalize(fwd * 2.15 + uv.x * right + uv.y * up);
+        tot += shadeRay(ro, rd, uv);
+      }
+      vec3 col = pow(clamp(tot * 0.25, 0.0, 1.0), vec3(0.94));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // 右下撞击层片视口：独占左侧 45% 框并严格居中于 vUV=(0.50, 0.50)
+  const SPLAT_FS = `
+    precision highp float;
+    varying vec2 vUV;
+    uniform vec2 uRes;
+    uniform vec2 uAngles;
+    uniform float uXi;
+    uniform float uCoreR;
+    uniform float uRegime;
+    uniform float uCycle;
+    uniform float uTime;
+
+    float smin(float a, float b, float k) {
+      float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+      return mix(b, a, h) - k * h * (1.0 - h);
+    }
+    float smax(float a, float b, float k) {
+      float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+      return mix(b, a, h) + k * h * (1.0 - h);
+    }
+    float hash2(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float noise2(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash2(i), hash2(i + vec2(1,0)), f.x),
+                 mix(hash2(i + vec2(0,1)), hash2(i + vec2(1,1)), f.x), f.y);
+    }
+    float sdRoundBox(vec3 p, vec3 b, float r) {
+      vec3 q = abs(p) - b;
+      return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+    }
+    float sdTorusY(vec3 p, vec2 t) {
+      vec2 q = vec2(length(p.xz) - t.x, p.y);
+      return length(q) - t.y;
+    }
+
+    vec2 mapSplatScene(vec3 p) {
+      float grit = 0.0022 * (noise2(p.xz * 65.0) - 0.5);
+      float dSub = sdRoundBox(p - vec3(0.0, -0.24, -0.20), vec3(0.78, 0.14, 0.50), 0.016) + grit;
+
+      float spreadFrac = smoothstep(0.08, 0.42, uCycle);
+      float dropApproach = 1.0 - smoothstep(0.0, 0.14, uCycle);
+
+      if (uRegime > 3.5) {
+        float dentDepth = smoothstep(0.08, 0.22, uCycle);
+        float crater = length(p - vec3(0.0, -0.04, -0.02)) - 0.14 * dentDepth;
+        dSub = smax(dSub, -crater, 0.008);
+        dSub = max(dSub, p.z - 0.02);
+        vec2 res = vec2(dSub, 1.0);
+        float bounceT = abs(uCycle - 0.18);
+        float ballY = 0.08 + 0.52 * smoothstep(0.0, 0.65, bounceT);
+        float dBall = length(p - vec3((uCycle - 0.18) * 0.25, ballY, -0.03)) - 0.19;
+        if (dBall < res.x) res = vec2(dBall, 3.0);
+        return res;
+      }
+
+      dSub = max(dSub, p.z - 0.02);
+      vec2 res = vec2(dSub, 1.0);
+
+      float targetXi = clamp(uXi, 1.20, 6.2);
+      float curXi = mix(1.02, targetXi, spreadFrac);
+      float rDrop0 = 0.20;
+      float R = clamp(0.15 + 0.088 * curXi, 0.20, 0.68);
+      float H = clamp(0.15 / pow(curXi, 0.88), 0.026, 0.13);
+
+      vec2 dCyl = vec2(length(p.xz) - (R - H * 0.55), abs(p.y - (-0.10 + H * 0.5)) - H * 0.5);
+      float dDisk = min(max(dCyl.x, dCyl.y), 0.0) + length(max(dCyl, 0.0)) - 0.008;
+
+      float rimH = H * (uRegime > 1.5 && uRegime < 2.5 ? 1.15 : 1.38);
+      float dRim = sdTorusY(p - vec3(0.0, -0.10 + rimH * 0.56, 0.0), vec2(R - H * 0.38, rimH * 0.50));
+      float dFlat = smin(dDisk, dRim, 0.026);
+
+      if (dropApproach > 0.005 || spreadFrac < 0.75) {
+        float rSphere = rDrop0 * (1.0 - 0.55 * spreadFrac);
+        float ySphere = mix(0.28, -0.10 + rSphere * 0.45, smoothstep(0.0, 0.22, uCycle));
+        float dDrop = length(p - vec3(0.0, ySphere, 0.0)) - rSphere;
+        dFlat = (uCycle < 0.10) ? dDrop : smin(dFlat, dDrop, 0.042);
+      }
+
+      if (uRegime > 1.5 && uRegime < 2.5 && spreadFrac > 0.15) {
+        float rad = length(p.xz);
+        float ang = rad > 1e-6 ? atan(p.z, p.x) : 0.0;
+        float fingerWave = cos(ang * 14.0);
+        float rFinger = R + 0.12 * pow(max(0.0, fingerWave), 2.2) * spreadFrac;
+        vec2 df = vec2(rad - rFinger, abs(p.y - (-0.094)) - H * 0.34);
+        float dFing = min(max(df.x, df.y), 0.0) + length(max(df, 0.0));
+        dFlat = smin(dFlat, dFing, 0.016);
+
+        if (spreadFrac > 0.45) {
+          float sector = floor((ang + 3.14159265) / (6.2831853 / 10.0));
+          float aCenter = (sector + 0.5) * (6.2831853 / 10.0) - 3.14159265;
+          float rSat = R + 0.11 + 0.07 * spreadFrac;
+          vec3 dropC = vec3(cos(aCenter) * rSat, -0.082, sin(aCenter) * rSat);
+          dFlat = min(dFlat, length(p - dropC) - 0.022);
+        }
+      }
+
+      dFlat = max(dFlat, p.z - 0.02);
+      if (dFlat < res.x) res = vec2(dFlat, 2.0);
+
+      if (uRegime > 0.5 && uRegime < 1.5 && uCoreR > 0.08 && uCycle >= 0.10) {
+        float rCoreWorld = rDrop0 * clamp(uCoreR, 0.15, 0.92);
+        vec3 qCore = p - vec3(0.0, -0.10 + rCoreWorld * 0.22, 0.0);
+        qCore.y /= 0.82;
+        float dCore = length(qCore) - rCoreWorld;
+        dCore = max(dCore, -p.y - 0.10);
+        dCore = max(dCore, p.z - 0.02);
+        if (dCore < res.x) res = vec2(dCore, 3.0);
+      }
+      return res;
+    }
+
+    vec3 normSplat(vec3 p) {
+      vec2 e = vec2(0.0011, -0.0011);
+      return normalize(
+        e.xyy * mapSplatScene(p + e.xyy).x +
+        e.yyx * mapSplatScene(p + e.yyx).x +
+        e.yxy * mapSplatScene(p + e.yxy).x +
+        e.xxx * mapSplatScene(p + e.xxx).x
+      );
+    }
+
+    void main() {
+      vec2 uv = (vUV - vec2(0.50, 0.50)) * 2.0;
+      uv.x *= uRes.x / max(1.0, uRes.y);
+      vec3 bg = mix(vec3(0.092, 0.134, 0.202), vec3(0.038, 0.055, 0.090), clamp(length(vUV - 0.5) * 1.35, 0.0, 1.0));
+
+      float cy = cos(uAngles.x), sy = sin(uAngles.x), cp = cos(uAngles.y), sp = sin(uAngles.y);
+      vec3 target = vec3(0.0, -0.07, -0.05);
+      vec3 ro = target + vec3(sy * cp, sp, cy * cp) * 1.92;
+      vec3 fwd = normalize(target - ro);
+      vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+      vec3 up = cross(right, fwd);
+      vec3 rd = normalize(fwd * 2.05 + uv.x * right + uv.y * up);
+
+      float t = 0.35, tPrev = 0.35, tHit = -1.0, matId = 0.0;
+      for (int i = 0; i < 72; i++) {
+        vec3 p = ro + rd * t;
+        vec2 h = mapSplatScene(p);
+        if (h.x < 0.0010) {
+          float a = tPrev, b = t;
+          for (int k = 0; k < 4; k++) {
+            float m = 0.5 * (a + b);
+            if (mapSplatScene(ro + rd * m).x < 0.0010) b = m; else a = m;
+          }
+          tHit = b;
+          matId = mapSplatScene(ro + rd * b).y;
+          break;
+        }
+        tPrev = t;
+        t += max(0.005, h.x * 0.78);
+        if (t > 3.8) break;
+      }
+
+      vec3 col = bg;
+      float solidProg = smoothstep(0.18, 0.84, uCycle);
+
+      if (tHit > 0.0) {
+        vec3 p = ro + rd * tHit;
+        vec3 nor = normSplat(p);
+        vec3 L1 = normalize(vec3(-0.36, 0.82, 0.44));
+        vec3 L2 = normalize(vec3(0.66, 0.30, 0.69));
+        vec3 V = -rd;
+        bool onCutPlane = (abs(p.z - 0.02) < 0.0035 && nor.z > 0.72);
+
+        if (matId < 1.5) {
+          float microGrid = max(
+            smoothstep(0.012, 0.0, abs(fract(p.x * 6.0) - 0.5)),
+            smoothstep(0.012, 0.0, abs(fract(p.z * 6.0) - 0.5))
+          ) * (1.0 - float(onCutPlane));
+          vec3 subCol = onCutPlane ? vec3(0.33, 0.38, 0.46) : (vec3(0.24, 0.29, 0.37) + vec3(0.06) * microGrid);
+          if (onCutPlane && uCycle > 0.12 && uRegime < 3.5) {
+            float haz = exp(-p.x * p.x / 0.20) * exp(-max(0.0, -0.10 - p.y) * 24.0);
+            subCol = mix(subCol, vec3(0.80, 0.38, 0.14), haz * 0.58);
+          }
+          float diff = 0.32 + 0.68 * max(dot(nor, L1), 0.0) + 0.26 * max(dot(nor, L2), 0.0);
+          vec3 H = normalize(L1 + V);
+          float spec = pow(max(dot(nor, H), 0.0), 34.0) * 0.28;
+          col = subCol * diff + vec3(spec);
+        } else if (matId < 2.5) {
+          float hNorm = clamp((p.y + 0.10) / 0.085, 0.0, 1.0);
+          float isMolten = smoothstep(solidProg - 0.12, solidProg + 0.10, hNorm);
+          vec3 solidCol = (uRegime > 2.5) ? vec3(0.50, 0.76, 0.94) : vec3(0.84, 0.70, 0.36);
+          vec3 liquidCol = (uRegime > 2.5) ? vec3(0.78, 0.94, 1.00) : vec3(1.00, 0.72, 0.18);
+          vec3 baseC = mix(solidCol, liquidCol, isMolten);
+          if (onCutPlane) {
+            float colGrain = 0.91 + 0.09 * sin(p.x * 165.0);
+            vec3 cutSolid = vec3(0.74, 0.60, 0.30) * colGrain;
+            baseC = mix(cutSolid, vec3(1.00, 0.64, 0.14), isMolten);
+            float frontLine = 1.0 - smoothstep(0.0, 0.08, abs(hNorm - solidProg));
+            baseC += vec3(0.35, 0.32, 0.20) * frontLine * step(0.04, solidProg) * step(solidProg, 0.98);
+          }
+          float diff = 0.30 + 0.70 * max(dot(nor, L1), 0.0) + 0.28 * max(dot(nor, L2), 0.0);
+          vec3 H = normalize(L1 + V);
+          float spec = pow(max(dot(nor, H), 0.0), 68.0) * 0.60;
+          float rim = pow(1.0 - max(dot(nor, V), 0.0), 3.0) * 0.28;
+          col = baseC * diff + vec3(1.0, 0.97, 0.88) * spec + liquidCol * isMolten * 0.28 + baseC * rim * 0.4;
+        } else {
+          vec3 coreC = onCutPlane ? vec3(0.56, 0.24, 0.22) : vec3(0.64, 0.30, 0.26);
+          float diff = 0.30 + 0.70 * max(dot(nor, L1), 0.0) + 0.24 * max(dot(nor, L2), 0.0);
+          vec3 H = normalize(L1 + V);
+          float spec = pow(max(dot(nor, H), 0.0), 26.0) * 0.28;
+          col = coreC * diff + vec3(spec);
+        }
+      }
+
+      if (uRegime > 2.5 && uRegime < 3.5 && uCycle > 0.20) {
+        float vap = exp(-uv.x * uv.x * 6.5) * smoothstep(-0.12, 0.36, uv.y) * (1.0 - smoothstep(0.25, 0.78, uv.y));
+        vap *= 0.65 + 0.35 * sin(uv.x * 18.0 + uTime * 5.2);
+        col += vec3(0.38, 0.80, 1.0) * vap * 0.32;
+      }
+
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.94));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function makeQuadScene(canvasId, fsSource){
+    const cv = document.getElementById(canvasId);
+    const gl = initGL(cv);
+    if (!gl) return null;
+    const prog = createProgram(gl, QUAD_VS, fsSource);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    return { cv, gl, prog, buf };
+  }
+
+  const scMain = makeQuadScene('glMain', MAIN_FS);
+  const scCore = makeQuadScene('glCore', CORE_FS);
+  const scSplat = makeQuadScene('glSplat', SPLAT_FS);
+
+  function resizeMain(){
+    const hud = document.getElementById('hudMain');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = hud.parentElement.getBoundingClientRect();
+    const w = Math.max(220, Math.floor(rect.width));
+    const h = Math.max(150, Math.floor(rect.height));
+    const pw = Math.floor(w * dpr), ph = Math.floor(h * dpr);
+    if (scMain && (scMain.cv.width !== pw || scMain.cv.height !== ph)) {
+      scMain.cv.width = pw; scMain.cv.height = ph;
+    }
+    if (hud.width !== pw || hud.height !== ph) {
+      hud.width = pw; hud.height = ph;
+    }
+    const ctx = hud.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h, pw, ph };
+  }
+
+  function resizeGLOnly(glScene){
+    if (!glScene) return { pw: 200, ph: 200 };
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = glScene.cv.parentElement.getBoundingClientRect();
+    const pw = Math.max(120, Math.floor(rect.width * dpr));
+    const ph = Math.max(120, Math.floor(rect.height * dpr));
+    if (glScene.cv.width !== pw || glScene.cv.height !== ph) {
+      glScene.cv.width = pw; glScene.cv.height = ph;
+    }
+    return { pw, ph };
+  }
+
+  function projectMain3D(wx, wy, wz, w, h){
+    const yaw = camMain.yaw, pitch = camMain.pitch, zoom = camMain.zoom;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const tx = camMain.panX, ty = -0.02, tz = 0.0;
+    const distCam = 2.95 / zoom;
+    const rox = tx + sy * cp * distCam;
+    const roy = ty + sp * distCam;
+    const roz = tz + cy * cp * distCam;
+
+    let fx = tx - rox, fy = ty - roy, fz = tz - roz;
+    const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+    let rx = -fz, ry = 0.0, rz = fx;
+    const rl = Math.hypot(rx, rz) || 1.0; rx /= rl; rz /= rl;
+    const ux = ry * fz - rz * fy;
+    const uy = rz * fx - rx * fz;
+    const uz = rx * fy - ry * fx;
+
+    const dx = wx - rox, dy = wy - roy, dz = wz - roz;
+    const zCam = dx * fx + dy * fy + dz * fz;
+    if (zCam <= 0.15) return null;
+    const xCam = dx * rx + dy * ry + dz * rz;
+    const yCam = dx * ux + dy * uy + dz * uz;
+
+    const focal = 2.15;
+    const aspect = w / Math.max(1, h);
+    const ndcX = (xCam / (zCam / focal)) / aspect;
+    const ndcY = (yCam / (zCam / focal));
+    return {
+      x: (ndcX * 0.5 + 0.5) * w,
+      y: (0.5 - ndcY * 0.5) * h,
+      scale: (focal / zCam) * (h * 0.5),
+      depth: zCam,
+      rox, roy, roz
+    };
+  }
+
+  function isOccludedByTorchOrSub(wx, wy, wz, rox, roy, roz){
+    if (wx < -0.915) {
+      const r = Math.hypot(wy, wz);
+      if (r > 0.052 && !(wy > 0.01 && wz > 0.01)) return true;
+    }
+    const vx = wx - rox, vy = wy - roy, vz = wz - roz;
+    if (Math.abs(vx) > 1e-4) {
+      const tNoz = (-0.93 - rox) / vx;
+      if (tNoz > 0.02 && tNoz < 0.98) {
+        const iy = roy + vy * tNoz, iz = roz + vz * tNoz;
+        const ir = Math.hypot(iy, iz);
+        if (ir > 0.055 && ir < 0.135 && !(iy > 0.005 && iz > 0.005)) return true;
+      }
+    }
+    return false;
+  }
+
+  const N_PARTICLES = 84;
+  const particles = [];
+  const sparks3D = [];
+  const impactFlashes = [];
+  const keys = ['d10', 'd50', 'd50', 'd90'];
+  for (let i = 0; i < N_PARTICLES; i++) {
+    const k = keys[i % keys.length];
+    const ang = (i * 2.39996) % (Math.PI * 2);
+    const rad = Math.sqrt(((i * 7 + 3) % N_PARTICLES) / N_PARTICLES);
+    particles.push({
+      key: k,
+      z: (i / N_PARTICLES) * DATA.L_mm,
+      ry: Math.cos(ang) * rad,
+      rz: Math.sin(ang) * rad,
+      phase: (i * 0.618034) % 1.0
+    });
+  }
+
+  const zStartMode = DATA.is_wire ? 4.5 : (DATA.feed_mode === 'external' ? 4.0 : 0.0);
+  function particlePos(p, zMm, timeSec){
+    const fracRel = Math.max(0.0, Math.min(1.0, (zMm - zStartMode) / Math.max(1.0, DATA.L_mm - zStartMode)));
+    const st = stateAt(p.key, zMm);
+    const imp = DATA.impacts[p.key];
+    const arcFan = Math.sin((timeSec * 2.8 + p.phase) * Math.PI * 2.0) * DATA.restrike_amp * 0.085 * fracRel;
+    const stokesDeflect = (imp.stokes < 1.2 && fracRel > 0.88)
+      ? (1.0 - Math.min(1.0, imp.stokes / 1.2)) * ((fracRel - 0.88) / 0.12) * 0.14
+      : 0.0;
+
+    const y0Mm = stateAt(p.key, zStartMode).y_mm;
+    const dyWorld = (st.y_mm - y0Mm) * worldPerMm * 1.35;
+
+    if (DATA.is_wire) {
+      const wx = -0.84 + fracRel * (0.960 - (-0.84));
+      const entryY = 0.010 * Math.exp(-fracRel * 14.0);
+      const cone = (0.012 + Math.pow(fracRel, 0.90) * 0.185) + stokesDeflect;
+      return { wx, wy: entryY + dyWorld + arcFan + p.ry * cone, wz: p.rz * cone };
+    }
+    if (DATA.feed_mode === 'external') {
+      const wx = -0.875 + fracRel * (0.960 - (-0.875));
+      const penCurveY = 0.106 * Math.exp(-fracRel * 15.0) + dyWorld * Math.min(1.0, fracRel * 3.0);
+      const cone = (0.007 + Math.pow(fracRel, 0.86) * 0.175) + stokesDeflect;
+      return { wx, wy: penCurveY + arcFan + p.ry * cone, wz: p.rz * cone };
+    }
+    const wx = -0.92 + fracRel * (0.960 - (-0.92));
+    const segY = DATA.feed_mode === 'axial' ? 0.0 : dyWorld * Math.min(1.0, fracRel * 2.2);
+    const cone = (DATA.feed_mode === 'axial' ? 0.014 : 0.018) + Math.pow(fracRel, 0.90) * 0.17 + stokesDeflect;
+    return { wx, wy: segY + arcFan + p.ry * cone, wz: p.rz * cone };
+  }
+
+  function stepSim(dt, timeSec){
+    for (const p of particles) {
+      const st = stateAt(p.key, Math.max(zStartMode, p.z));
+      p.z += (28 + st.vp * 0.25) * dt * speed;
+      if (p.z >= DATA.L_mm) {
+        const imp = DATA.impacts[p.key];
+        if (imp.hits) {
+          const endPos = particlePos(p, DATA.L_mm, timeSec);
+          const hitY = endPos.wy, hitZ = endPos.wz;
+          if (imp.code !== 'unmelted' && impactFlashes.length < 18) {
+            impactFlashes.push({ wy: hitY, wz: hitZ, life: 1.0, rMax: 0.016 + 0.005 * imp.xi });
+          }
+          if (imp.code === 'unmelted' || imp.code === 'splashed') {
+            const cnt = imp.code === 'splashed' ? 2 : 1;
+            for (let s = 0; s < cnt; s++) {
+              const a = Math.random() * Math.PI * 2;
+              sparks3D.push({
+                wx: 0.955, wy: hitY, wz: hitZ,
+                vx: imp.code === 'unmelted' ? (-0.62 - Math.random() * 0.28) : -0.20,
+                vy: Math.cos(a) * 0.66, vz: Math.sin(a) * 0.66,
+                life: 0.90,
+                rgb: imp.code === 'unmelted' ? [185, 202, 222] : [253, 224, 71]
+              });
+            }
+          }
+        }
+        p.z = zStartMode + Math.random() * 2.5;
+      }
+    }
+    for (let i = sparks3D.length - 1; i >= 0; i--) {
+      const sp = sparks3D[i];
+      sp.wx += sp.vx * dt * speed; sp.wy += sp.vy * dt * speed; sp.wz += sp.vz * dt * speed;
+      sp.life -= dt * 2.4;
+      if (sp.life <= 0) sparks3D.splice(i, 1);
+    }
+    for (let i = impactFlashes.length - 1; i >= 0; i--) {
+      impactFlashes[i].life -= dt * 3.2;
+      if (impactFlashes[i].life <= 0) impactFlashes.splice(i, 1);
+    }
+    if (playing) {
+      const probeSt = stateAt(trackKey, probeProgress * DATA.L_mm);
+      const vFactor = (26 + probeSt.vp * 0.20) / Math.max(60, DATA.L_mm);
+      probeProgress += dt * speed * vFactor * 0.46;
+      if (probeProgress > 1.03) probeProgress = 0.0;
+      zSlider.value = String(Math.round(Math.min(1.0, probeProgress) * 1000));
+
+      splatCycle += dt * speed * 0.30;
+      if (splatCycle > 1.0) splatCycle -= 1.0;
+    }
+  }
+
+  function updatePhaseStrip(){
+    const p = Math.min(1.0, probeProgress);
+    const activeIdx = p < 0.06 ? 0 : (p < 0.18 ? 1 : (p < 0.82 ? 2 : (p < 0.97 ? 3 : 4)));
+    for (let i = 0; i < phaseSteps.length; i++) {
+      phaseSteps[i].classList.toggle('active', i === activeIdx);
+    }
+  }
+
+  function drawOrientationTriad(ctx, w, h){
+    const ox = 32, oy = h - 30, len = 16;
+    ctx.fillStyle = 'rgba(10, 16, 28, 0.56)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(ox, oy, 23, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    const yaw = camMain.yaw, pitch = camMain.pitch;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    function rotVec(vx, vy, vz){
+      const x1 = vx * cy - vz * sy;
+      const z1 = vx * sy + vz * cy;
+      const y2 = vy * cp - z1 * sp;
+      return { x: ox + x1 * len, y: oy - y2 * len };
+    }
+    const axes = [
+      { v: [1, 0, 0], col: '#F87171', lbl: 'z' },
+      { v: [0, 1, 0], col: '#4ADE80', lbl: 'y' },
+      { v: [0, 0, 1], col: '#60A5FA', lbl: 'x' }
+    ];
+    ctx.lineWidth = 1.8;
+    ctx.font = '600 10.5px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+    for (const ax of axes) {
+      const pt = rotVec(ax.v[0], ax.v[1], ax.v[2]);
+      ctx.strokeStyle = ax.col;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+      ctx.fillStyle = ax.col;
+      const dx = pt.x - ox, dy = pt.y - oy;
+      const dl = Math.hypot(dx, dy) || 1;
+      ctx.fillText(ax.lbl, ox + dx + (dx / dl) * 5 - 3, oy + dy + (dy / dl) * 5 + 3);
+    }
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath(); ctx.arc(ox, oy, 2.0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function renderMain(timeSec){
+    const { ctx, w, h, pw, ph } = resizeMain();
+    const w0Frac = Math.max(0.0, Math.min(1.0, DATA.win[0] / DATA.L_mm));
+    const w1Frac = Math.max(0.0, Math.min(1.0, DATA.win[1] / DATA.L_mm));
+    const wxWin0 = -0.92 + w0Frac * 1.88;
+    const wxWin1 = -0.92 + w1Frac * 1.88;
+    const probeWX = -0.92 + Math.min(1.0, probeProgress) * 1.88;
+    const spotOffWorld = Math.max(-0.14, Math.min(0.14, (DATA.spot_y_mm || 0) * worldPerMm * 1.5));
+    const subHeatNorm = Math.min(1.15, (DATA.q_jet_W_cm2 / 240.0) + (DATA.Tsub_C / 600.0));
+
+    if (scMain && scMain.prog) {
+      const gl = scMain.gl, p = scMain.prog;
+      gl.viewport(0, 0, pw, ph);
+      gl.useProgram(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, scMain.buf);
+      const loc = gl.getAttribLocation(p, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      gl.uniform2f(gl.getUniformLocation(p, 'uRes'), pw, ph);
+      gl.uniform1f(gl.getUniformLocation(p, 'uTime'), timeSec);
+      gl.uniform3f(gl.getUniformLocation(p, 'uCamAngles'), camMain.yaw, camMain.pitch, camMain.zoom);
+      gl.uniform1f(gl.getUniformLocation(p, 'uPanX'), camMain.panX);
+      gl.uniform1f(gl.getUniformLocation(p, 'uIsWire'), DATA.is_wire ? 1.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(p, 'uFeedExt'), DATA.feed_mode === 'axial' ? -1.0 : (DATA.feed_mode === 'external' ? 1.0 : 0.0));
+      gl.uniform1f(gl.getUniformLocation(p, 'uProbeX'), probeWX);
+      gl.uniform2f(gl.getUniformLocation(p, 'uWinX'), wxWin0, wxWin1);
+      gl.uniform1f(gl.getUniformLocation(p, 'uPowerNorm'), Math.min(1.3, DATA.P_eff_kW / 24.0));
+      gl.uniform1f(gl.getUniformLocation(p, 'uRestrikeAmp'), DATA.restrike_amp || 0.12);
+      gl.uniform1f(gl.getUniformLocation(p, 'uSpotOffsetY'), spotOffWorld);
+      gl.uniform1f(gl.getUniformLocation(p, 'uSubHeatNorm'), subHeatNorm);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    ctx.clearRect(0, 0, w, h);
+
+    if (!DATA.is_wire && DATA.feed_mode === 'external') {
+      const pNozTip = projectMain3D(-0.875, 0.106, 0.0, w, h);
+      const pJetCore = projectMain3D(-0.805, 0.012, 0.0, w, h);
+      if (pNozTip && pJetCore) {
+        const pg = ctx.createLinearGradient(pNozTip.x, pNozTip.y, pJetCore.x, pJetCore.y);
+        pg.addColorStop(0, 'rgba(226, 232, 240, 0.55)');
+        pg.addColorStop(1, 'rgba(251, 191, 36, 0.12)');
+        ctx.strokeStyle = pg;
+        ctx.lineWidth = Math.max(1.8, 0.011 * pNozTip.scale);
+        ctx.beginPath(); ctx.moveTo(pNozTip.x, pNozTip.y); ctx.lineTo(pJetCore.x, pJetCore.y); ctx.stroke();
+      }
+    }
+
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.0;
+    for (const sign of [1.0, -1.0]) {
+      ctx.beginPath();
+      let started = false;
+      for (let s = 0; s <= 16; s++) {
+        const zSample = zStartMode + (s / 16) * (DATA.L_mm - zStartMode);
+        const pEnv = { key: sign > 0 ? 'd10' : 'd90', ry: sign * 0.92, rz: 0.0, phase: 0.0 };
+        const pos = particlePos(pEnv, zSample, 0.0);
+        const pt = projectMain3D(pos.wx, pos.wy, pos.wz, w, h);
+        if (!pt) continue;
+        if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    for (const fl of impactFlashes) {
+      const pt = projectMain3D(0.962, fl.wy, fl.wz, w, h);
+      if (!pt) continue;
+      const rRing = (1.0 - fl.life * 0.65) * fl.rMax * pt.scale;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${fl.life * 0.65})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(1.5, rRing), 0, Math.PI * 2); ctx.stroke();
+    }
+
+    const drawList = [];
+    for (const p of particles) {
+      const zClamped = Math.max(zStartMode, Math.min(DATA.L_mm, p.z));
+      const frac = zClamped / DATA.L_mm;
+      const pos = particlePos(p, zClamped, timeSec);
+      const pr = projectMain3D(pos.wx, pos.wy, pos.wz, w, h);
+      if (!pr) continue;
+      if (isOccludedByTorchOrSub(pos.wx, pos.wy, pos.wz, pr.rox, pr.roy, pr.roz)) continue;
+
+      const st = stateAt(p.key, zClamped);
+      const tailMm = Math.min(DATA.L_mm * 0.09, Math.max(1.2, st.vp * 0.035));
+      const prevPos = particlePos(p, Math.max(zStartMode, zClamped - tailMm), timeSec);
+      const prTail = projectMain3D(prevPos.wx, prevPos.wy, prevPos.wz, w, h) || pr;
+      drawList.push({ p, frac, st, pr, prTail });
+    }
+    drawList.sort(function(a, b){ return b.pr.depth - a.pr.depth; });
+
+    for (const it of drawList) {
+      const rgb = mapParticleRGB(it.st);
+      const baseR = it.p.key === 'd10' ? 0.0090 : (it.p.key === 'd50' ? 0.0138 : 0.0185);
+      const rPx = Math.max(1.7, Math.min(8.0, baseR * it.pr.scale));
+
+      const tg = ctx.createLinearGradient(it.prTail.x, it.prTail.y, it.pr.x, it.pr.y);
+      tg.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      tg.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.66)`);
+      ctx.strokeStyle = tg;
+      ctx.lineWidth = rPx * 1.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(it.prTail.x, it.prTail.y); ctx.lineTo(it.pr.x, it.pr.y); ctx.stroke();
+
+      if (it.st.fm > 0.2 || it.frac < 0.25) {
+        const glowR = rPx * 2.1;
+        const gg = ctx.createRadialGradient(it.pr.x, it.pr.y, rPx * 0.3, it.pr.x, it.pr.y, glowR);
+        gg.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.28)`);
+        gg.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.arc(it.pr.x, it.pr.y, glowR, 0, Math.PI * 2); ctx.fill();
+      }
+
+      const sg = ctx.createRadialGradient(
+        it.pr.x - rPx * 0.32, it.pr.y - rPx * 0.32, rPx * 0.08,
+        it.pr.x, it.pr.y, rPx
+      );
+      sg.addColorStop(0, '#FFFFFF');
+      sg.addColorStop(0.38, `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`);
+      sg.addColorStop(1, `rgb(${Math.round(rgb[0]*0.42)},${Math.round(rgb[1]*0.42)},${Math.round(rgb[2]*0.42)})`);
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(it.pr.x, it.pr.y, rPx, 0, Math.PI * 2); ctx.fill();
+    }
+
+    for (const sp of sparks3D) {
+      const pt = projectMain3D(sp.wx, sp.wy, sp.wz, w, h);
+      if (!pt) continue;
+      ctx.fillStyle = `rgba(${sp.rgb[0]},${sp.rgb[1]},${sp.rgb[2]},${Math.max(0, sp.life)})`;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(1.5, 0.0085 * pt.scale), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 仅在地板外沿空白处绘制轻量毫米刻度（彻底移除遮挡喷枪与基体的全部悬浮胶囊框！）
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+    ctx.font = '11px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+    for (let i = 0; i <= 3; i++) {
+      const zt = Math.round((DATA.L_mm * i) / 3);
+      const wxT = -0.92 + (i / 3) * 1.88;
+      const pt = projectMain3D(wxT, -0.49, 0.48, w, h);
+      if (pt && pt.x > 68 && pt.x < w - 42 && pt.y > 24 && pt.y < h - 8) {
+        ctx.fillText(zt + ' mm', pt.x - 14, pt.y + 10);
+      }
+    }
+
+    drawOrientationTriad(ctx, w, h);
+    updatePhaseStrip();
+
+    const pFrac = Math.min(1.0, probeProgress);
+    const zCurMm = pFrac * DATA.L_mm;
+    const probeSt = stateAt(trackKey, zCurMm);
+    zReadout.textContent =
+      'ID#' + trackKey + ' @ z=' + Math.round(zCurMm) + ' mm · Ts ' + (Math.round(probeSt.Tsurf / 10) * 10) +
+      ' / Tc ' + (Math.round(probeSt.Tcore / 10) * 10) + ' °C · v ' + Math.round(probeSt.vp) +
+      ' m/s · χl ' + (probeSt.fm * 100).toFixed(1) + '%';
+  }
+
+  const STATE_BADGE_MAP = {
+    S0: ['S0 全固升温', '#FCA5A5'],
+    S1: ['S1 表层熔化内推', '#FBBF24'],
+    S2: ['S2 热滞后外退', '#FB923C'],
+    S3: ['S3 全熔过热液滴', '#FEF08A'],
+    S4: ['S4 尾焰外壳再凝固', '#38BDF8'],
+    S5: ['S5 双前沿再凝固', '#A78BFA'],
+    S6: ['S6 沸点钳制蒸发', '#7DD3FC']
+  };
+
+  function renderCore(timeSec){
+    const { pw, ph } = resizeGLOnly(scCore);
+    const pFrac = Math.min(1.0, probeProgress);
+    const zCurMm = pFrac * DATA.L_mm;
+    const st = stateAt(trackKey, zCurMm);
+    const imp = DATA.impacts[trackKey];
+    const dUm = imp.d_um;
+
+    if (scCore && scCore.prog) {
+      const gl = scCore.gl, p = scCore.prog;
+      gl.viewport(0, 0, pw, ph);
+      gl.useProgram(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, scCore.buf);
+      const loc = gl.getAttribLocation(p, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      gl.uniform2f(gl.getUniformLocation(p, 'uRes'), pw, ph);
+      gl.uniform2f(gl.getUniformLocation(p, 'uAngles'), camCore.yaw, camCore.pitch);
+      gl.uniform1fv(gl.getUniformLocation(p, 'uTr[0]'), st.Tr8);
+      gl.uniform1f(gl.getUniformLocation(p, 'uTsurf'), st.Tsurf);
+      gl.uniform1f(gl.getUniformLocation(p, 'uTm'), DATA.Tm);
+      gl.uniform1f(gl.getUniformLocation(p, 'uTdeg'), DATA.Tdeg);
+      gl.uniform1f(gl.getUniformLocation(p, 'uFm'), st.fm);
+      gl.uniform1f(gl.getUniformLocation(p, 'uCoreR'), st.core);
+      gl.uniform1f(gl.getUniformLocation(p, 'uCrustR'), st.crust);
+      gl.uniform1f(gl.getUniformLocation(p, 'uDeg'), st.deg);
+      gl.uniform1f(gl.getUniformLocation(p, 'uHeating'), st.q_MW >= 0.0 ? 1.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(p, 'uTime'), timeSec);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    const rLvl = (DATA.meta && DATA.meta.radial) || 'R2';
+    document.getElementById('coreTitle').textContent =
+      '7/8 球体切面 (' + rLvl + ' · ID#' + trackKey + '=' + Math.round(dUm) + 'μm @ z=' + Math.round(zCurMm) + 'mm)';
+    const sb = STATE_BADGE_MAP[st.sc] || STATE_BADGE_MAP.S0;
+    const cBadge = document.getElementById('coreBadge');
+    cBadge.textContent = sb[0];
+    cBadge.style.color = sb[1];
+
+    const tsRound = Math.round(st.Tsurf / 10) * 10;
+    const tcRound = Math.round(st.Tcore / 10) * 10;
+    const tUnc = Math.max(40, Math.round(imp.Tunc * (0.6 + 0.4 * pFrac) / 10) * 10);
+    const biNote = st.Bi < 0.025 ? ' 等温' : (st.Bi >= 0.10 ? ' 核壳' : ' 弱梯度');
+    const qSign = st.q_MW >= 0 ? '+' : '';
+    const vSign = st.vi >= 0 ? '+' : '';
+
+    document.getElementById('cKv1').textContent = tsRound + '±' + tUnc + ' / ' + tcRound + ' °C';
+    document.getElementById('cKv2').textContent = st.Bi.toFixed(2) + biNote;
+    document.getElementById('cKv3').textContent = (st.fm * 100).toFixed(1) + '% (' + (st.fm_m * 100).toFixed(1) + '%)';
+    document.getElementById('cKv4').textContent = Math.round(st.core * 100) + '% / ~' + (Math.round(st.Tg / 10) * 10) + ' °C';
+    document.getElementById('cKv5').textContent = qSign + st.q_MW.toFixed(1) + ' / ' + vSign + st.vi.toFixed(1);
+    document.getElementById('cKv6').textContent = st.t_ms.toFixed(2) + ' ms · [' + imp.fm_band[0].toFixed(0) + '–' + imp.fm_band[1].toFixed(0) + '%]';
+
+    document.getElementById('coreFoot').textContent = st.sc === 'S2'
+      ? 'qs>0 表面受热 · vi>0 固芯吸热致界面外退（球对称角向平均）'
+      : (st.q_MW >= 0 ? '→ qs>0 净受热升温/熔化中（球对称角向平均）' : '→ qs<0 尾段辐射与对流净冷却中');
+  }
+
+  function renderSplat(timeSec){
+    const { pw, ph } = resizeGLOnly(scSplat);
+    const imp = DATA.impacts[trackKey];
+    const regMap = { disk: 0.0, semi_molten: 1.0, splashed: 2.0, overheated: 3.0, unmelted: 4.0 };
+    const regVal = regMap[imp.code] !== undefined ? regMap[imp.code] : 0.0;
+
+    if (scSplat && scSplat.prog) {
+      const gl = scSplat.gl, p = scSplat.prog;
+      gl.viewport(0, 0, pw, ph);
+      gl.useProgram(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, scSplat.buf);
+      const loc = gl.getAttribLocation(p, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      gl.uniform2f(gl.getUniformLocation(p, 'uRes'), pw, ph);
+      gl.uniform2f(gl.getUniformLocation(p, 'uAngles'), camSplat.yaw, camSplat.pitch);
+      gl.uniform1f(gl.getUniformLocation(p, 'uXi'), imp.xi);
+      gl.uniform1f(gl.getUniformLocation(p, 'uCoreR'), imp.core_r);
+      gl.uniform1f(gl.getUniformLocation(p, 'uRegime'), regVal);
+      gl.uniform1f(gl.getUniformLocation(p, 'uCycle'), splatCycle);
+      gl.uniform1f(gl.getUniformLocation(p, 'uTime'), timeSec);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    document.getElementById('splatTitle').textContent =
+      '撞击层片半剖 (ID#' + trackKey + ' @ z=' + Math.round(DATA.L_mm) + 'mm)';
+    const sBadge = document.getElementById('splatBadge');
+    sBadge.textContent = imp.regime;
+    sBadge.style.color = imp.code === 'disk' ? '#4ADE80' : (imp.code === 'unmelted' || imp.code === 'overheated' ? '#F87171' : '#FBBF24');
+
+    document.getElementById('sKv1').textContent = imp.xi.toFixed(2) + ' [' + imp.xi_band[0].toFixed(2) + '–' + imp.xi_band[1].toFixed(2) + ']';
+    document.getElementById('sKv2').textContent = Math.round(imp.vn) + ' m/s / ' + Math.round(DATA.Tsub_C) + ' °C';
+    if (imp.code === 'semi_molten' && imp.core_r > 0.08) {
+      document.getElementById('sLbl3').textContent = '固芯高 / 液环厚';
+      document.getElementById('sKv3').textContent = imp.Hc_um.toFixed(1) + ' / ' + imp.h_um.toFixed(2) + ' μm';
+    } else {
+      document.getElementById('sLbl3').textContent = '片径 D / 片厚 e';
+      document.getElementById('sKv3').textContent = imp.D_um.toFixed(0) + ' / ' + imp.h_um.toFixed(2) + ' μm';
+    }
+    document.getElementById('sKv4').textContent = imp.tsol_us.toFixed(1) + ' [' + imp.tsol_band[0].toFixed(1) + '–' + imp.tsol_band[1].toFixed(1) + '] μs';
+    document.getElementById('sKv5').textContent = (imp.fm * 100).toFixed(1) + '% / ~' + Math.round(imp.Tint_C) + '°C' + (imp.bonded ? '(结合)' : '(弱)');
+    if (DATA.is_metal) {
+      document.getElementById('sLbl6').textContent = '氧化率 / 接触热阻';
+      document.getElementById('sKv6').textContent = (imp.fox * 100).toFixed(2) + '% / ' + (DATA.Tsub_C >= 200 ? '1.8e-7' : '8.5e-7');
+    } else {
+      document.getElementById('sLbl6').textContent = '有效径 / 接触热阻';
+      document.getElementById('sKv6').textContent = imp.d_fin.toFixed(1) + 'μm / ' + (DATA.Tsub_C >= 200 ? '1.8e-7' : '8.5e-7');
+    }
+
+    const tauVal = splatCycle * imp.tsol_us * 1.2;
+    const subStage = splatCycle < 0.12 ? '触底冲击' : (splatCycle < 0.42 ? '径向铺展' : (tauVal < imp.tsol_us ? '柱状凝固(存液相)' : '完全凝固'));
+    document.getElementById('splatFoot').textContent = '铺展慢放 ×10⁶ · τ = ' + tauVal.toFixed(1) + ' μs · ' + subStage;
+  }
+
+  // 高清合成三维视频导出（保持左右图文分栏无遮挡合成）
+  let recording = false;
+  btnRec.addEventListener('click', function(){
+    if (recording) return;
+    if (typeof MediaRecorder === 'undefined') {
+      btnRec.textContent = '当前环境不支持视频直录';
+      return;
+    }
+    const comp = document.createElement('canvas');
+    comp.width = 1280; comp.height = 700;
+    const cctx = comp.getContext('2d');
+    if (!cctx || typeof comp.captureStream !== 'function') {
+      btnRec.textContent = '当前浏览器不支持画布录屏';
+      return;
+    }
+    let stream, rec;
+    try {
+      stream = comp.captureStream(30);
+      const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      const mime = candidates.find(function(m){ return typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m); });
+      const opts = mime ? { mimeType: mime, videoBitsPerSecond: 6000000 } : { videoBitsPerSecond: 6000000 };
+      rec = new MediaRecorder(stream, opts);
+    } catch (err) {
+      btnRec.textContent = '当前环境不支持视频直录';
+      return;
+    }
+    recording = true;
+    playing = true; syncPlayBtn();
+    probeProgress = 0.0;
+    splatCycle = 0.0;
+    btnRec.classList.add('recording');
+    btnRec.textContent = '正在渲染三维视频 (6秒)…';
+
+    function composeFrame(){
+      if (!recording) return;
+      cctx.fillStyle = '#080D17';
+      cctx.fillRect(0, 0, 1280, 700);
+      cctx.fillStyle = '#F8FAFC';
+      cctx.font = '600 18px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+      cctx.fillText((DATA.is_wire ? '送丝等离子雾化喷涂' : '大气等离子送粉喷涂') + '守恒耦合三维演化 — ' + DATA.powder_name, 26, 34);
+      cctx.font = '13px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+      cctx.fillStyle = '#94A3B8';
+      cctx.fillText(document.getElementById('mainHeadLeft').textContent + ' · ' + document.getElementById('mainHeadRight').textContent, 26, 56);
+
+      cctx.drawImage(document.getElementById('glMain'), 24, 74, 770, 598);
+      cctx.drawImage(document.getElementById('hudMain'), 24, 74, 770, 598);
+
+      // 右上与右下：左侧三维画面 + 右侧不遮挡文字面板
+      cctx.fillStyle = '#0B121E';
+      cctx.fillRect(810, 74, 446, 290);
+      cctx.fillRect(810, 382, 446, 290);
+      cctx.drawImage(document.getElementById('glCore'), 814, 106, 210, 232);
+      cctx.drawImage(document.getElementById('glSplat'), 814, 414, 210, 232);
+
+      cctx.fillStyle = '#F1F5F9'; cctx.font = '600 13.5px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+      cctx.fillText(document.getElementById('coreTitle').textContent, 818, 94);
+      cctx.fillText(document.getElementById('splatTitle').textContent, 818, 402);
+
+      cctx.fillStyle = '#FBBF24'; cctx.font = '600 13px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+      cctx.fillText(document.getElementById('coreBadge').textContent, 1032, 130);
+      cctx.fillText(document.getElementById('splatBadge').textContent, 1032, 438);
+
+      cctx.fillStyle = '#CBD5E1'; cctx.font = '12.5px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
+      const cRows = ['cKv1','cKv2','cKv3','cKv4','cKv5','cKv6'];
+      for (let i = 0; i < cRows.length; i++) {
+        cctx.fillText(document.getElementById(cRows[i]).textContent, 1032, 158 + i * 26);
+      }
+      const sRows = ['sKv1','sKv2','sKv3','sKv4','sKv5','sKv6'];
+      for (let i = 0; i < sRows.length; i++) {
+        cctx.fillText(document.getElementById(sRows[i]).textContent, 1032, 466 + i * 26);
+      }
+      requestAnimationFrame(composeFrame);
+    }
+
+    const chunks = [];
+    let iv = null;
+    rec.ondataavailable = function(e){ if (e.data && e.data.size > 0) chunks.push(e.data); };
+    rec.onerror = function(){
+      if (iv) clearInterval(iv);
+      recording = false;
+      btnRec.classList.remove('recording');
+      btnRec.textContent = '视频导出失败（请重试）';
+    };
+    rec.onstop = function(){
+      if (iv) clearInterval(iv);
+      const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '等离子喷涂三维演化_' + DATA.powder_key + '_' + Math.round(DATA.L_mm) + 'mm.webm';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 3000);
+      recording = false;
+      btnRec.classList.remove('recording');
+      btnRec.textContent = '高清视频已导出（点此重录）';
+    };
+    try {
+      rec.start();
+      composeFrame();
+    } catch (err) {
+      recording = false;
+      btnRec.classList.remove('recording');
+      btnRec.textContent = '当前环境不支持视频直录';
+      return;
+    }
+    let left = 6;
+    iv = setInterval(function(){
+      left -= 1;
+      if (left > 0) btnRec.textContent = '正在渲染三维视频 (' + left + '秒)…';
+      else clearInterval(iv);
+    }, 1000);
+    setTimeout(function(){ if (rec.state !== 'inactive') rec.stop(); }, 6200);
+  });
+
+  if (prefersReduced) { playing = false; syncPlayBtn(); }
+  let lastTs = performance.now();
+  let simTime = 0.0;
+  function frame(now){
+    const dt = Math.min(0.05, (now - lastTs) / 1000.0);
+    lastTs = now;
+    if (playing) {
+      simTime += dt;
+      stepSim(dt, simTime);
+    }
+    renderMain(simTime);
+    renderCore(simTime);
+    renderSplat(simTime);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

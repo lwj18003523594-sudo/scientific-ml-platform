@@ -1,0 +1,17 @@
+# 文献数据索引（引用 V2.1 schema_literature.yaml 与 literature_stage.yaml）
+# 文献行的 source_id 永不写入 batch_id；多来源时另做留一来源评估（第 3.8 节）。
+schema_version: 1
+domain_id: literature-thermal-spray
+version: 3.0.0
+description: 文献数据（跨来源评价）
+v21_mode: literature
+capabilities: {supports_mechanistic_priors: true, supports_pinn_spray: true, supports_spray_evolution: true}
+includes:
+  schema:       config/schema_literature.yaml
+  stage:        config/literature_stage.yaml
+  constraints:  config/physics_constraints.yaml
+hierarchy: {batch_key: null, experiment_key: experiment_id, sample_key: null, replicate_key: null}
+schema_additions: {measurement_sigma_suffix: _std}
+data_context: {source_key: source_id}
+dag: []
+must_record: []

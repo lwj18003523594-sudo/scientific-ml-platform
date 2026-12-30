@@ -1,0 +1,449 @@
+# ============================================================================
+# V1.9 物理边界约束配置（PhysicsGuard 核心逻辑控制器的唯一规则来源）
+# ----------------------------------------------------------------------------
+# 适用：双阳极 + 双拉瓦尔（主/次级拉瓦尔）喷枪等离子喷涂；APS / 级联模式共用通用条目。
+#
+# 每条约束字段：
+#   id              唯一编号（前缀：GEO 几何 / ELE 电学 / GAS 气体 / JET 射流与粒子 /
+#                   MLT 熔融 / DEF 缺陷 / PRF 性能 / MON 单调规律）
+#   kind            bound 上下界 | relation 不等式 | identity 恒等式(带容差) | monotonic 单调规律
+#   severity        hard 硬约束（违反即物理上不可能/数据错误）| soft 软约束（异常需复核）
+#   evidence_level  first_principles 第一性原理 | engineering_rule 工程经验(阈值可调) |
+#                   empirical_hypothesis 经验假设(待数据检验)
+#   layer           input / state / melting / defect / performance / cross
+#   applies_to      该约束用于检验哪些证据来源：experimental / literature / cfd / model
+#   on_prediction   模型预测越界的处置：project 投影回边界（仅小幅越界，≤ max_projection_sigma
+#                   个训练标准差）| reject 拦截该预测 | flag 仅标记
+#   when            可选前提条件（公式，满足时约束才生效）
+#   basis           物理依据（只写原理表述；平台铁律：严禁编造文献引用）
+#
+# 公式语言：列名、常量（见 constants）、+ - * / **、比较、and/or、abs/sqrt/log/exp/min/max。
+# 数据中缺少某条约束所需列 → 该约束判「不可检验」，不会被当作违反，也不阻塞其它约束。
+# 用户可增删改条目；preflight 会在启动前做结构校验（未知字段/公式错误/编号重复）。
+# ============================================================================
+version: 1
+
+constants:
+  KELVIN: 273.15            # °C → K
+  AMBIENT_C: 0.0            # 环境温度下限（保守取 0 °C）
+  I_SUPPLY_MAX_A: 1300.0    # 双阳极两路电流之和上限（= 设备范围 2×650 A；按电源铭牌修改）
+  H2_AR_RATIO_MAX: 0.5      # H2/Ar 体积流量比工程上限（工程经验，可调）
+  BOND_GLUE_LIMIT_MPa: 90.0 # 拉拔法（胶粘剂）结合强度测量上限（工程经验，可调）
+
+defaults:
+  severity: hard
+  on_prediction: flag
+  max_projection_sigma: 0.25
+
+constraints:
+  # ---------------------------------------------------------------- 几何（双拉瓦尔喷嘴）
+  - id: GEO-01
+    name: 拉瓦尔喷嘴扩张段出口不小于喉部
+    kind: relation
+    expr: nozzle_exit_mm >= nozzle_throat_mm
+    layer: input
+    evidence_level: first_principles
+    on_prediction: reject
+    basis: 拉瓦尔喷嘴由收缩段—喉部—扩张段构成，喉部为最小截面；出口直径小于喉部则不构成扩张段，超声速膨胀的几何前提不成立。
+  - id: GEO-02
+    name: 次级拉瓦尔段长度非负
+    kind: bound
+    var: secondary_laval_length_mm
+    min: 0
+    layer: input
+    on_prediction: reject
+    basis: 几何长度不能为负。
+  - id: GEO-03
+    name: 阳极间距为正
+    kind: bound
+    var: anode_spacing_mm
+    min: 0
+    layer: input
+    modes: [dual_anode]
+    on_prediction: reject
+    basis: 双阳极间距为几何长度，必须为正。
+  - id: GEO-04
+    name: 喷嘴面积比工程上限
+    kind: relation
+    expr: (nozzle_exit_mm / nozzle_throat_mm) ** 2 <= 16
+    severity: soft
+    layer: input
+    evidence_level: engineering_rule
+    basis: 出口/喉部面积比过大易导致过膨胀与流动分离（阈值为工程经验，可按喷枪设计修改）。
+
+  # ---------------------------------------------------------------- 电学（双阳极）
+  - id: ELE-01
+    name: 阳极 1 电流非负
+    kind: bound
+    var: anode1_current_A
+    min: 0
+    layer: input
+    modes: [dual_anode]
+    on_prediction: reject
+    basis: 电流幅值为非负量。
+  - id: ELE-02
+    name: 阳极 2 电流非负
+    kind: bound
+    var: anode2_current_A
+    min: 0
+    layer: input
+    modes: [dual_anode]
+    on_prediction: reject
+    basis: 电流幅值为非负量。
+  - id: ELE-03
+    name: 双阳极总电流不超过电源能力
+    kind: relation
+    expr: anode1_current_A + anode2_current_A <= I_SUPPLY_MAX_A
+    layer: input
+    modes: [dual_anode]
+    evidence_level: engineering_rule
+    on_prediction: reject
+    basis: 由基尔霍夫电流定律，阴极电流等于两阳极电流之和，其上限受电源额定能力约束（常量按电源铭牌修改）。
+  - id: ELE-04
+    name: 电弧电压为正
+    kind: bound
+    var: arc_voltage_V
+    min: 0
+    layer: state
+    on_prediction: project
+    basis: 维持电弧放电需要正的弧压降。
+  - id: ELE-05
+    name: 电功率恒等式（APS / 级联）
+    kind: identity
+    expr: spray_power_kW == arc_voltage_V * arc_current_A / 1000
+    rel_tol: 0.05
+    severity: soft
+    layer: cross
+    modes: [conventional_aps, cascade, literature]
+    basis: 电功率 P = U·I；允许 5% 偏差（记录功率常为电源侧读数，含线路损耗）。
+  - id: ELE-06
+    name: 热效率处于 (0, 1)（有冷却水数据时）
+    kind: relation
+    expr: cooling_loss_kW < spray_power_kW
+    layer: cross
+    evidence_level: first_principles
+    basis: 能量守恒：冷却水带走的热损失不可能超过输入电功率，否则热效率为负。
+
+  # ---------------------------------------------------------------- 气体
+  - id: GAS-01
+    name: 氩气流量为正
+    kind: bound
+    var: Ar_flow_slpm
+    min: 0
+    layer: input
+    on_prediction: reject
+    basis: 体积流量为非负量；主气为零时无法形成稳定等离子射流。
+  - id: GAS-02
+    name: 氢气流量非负
+    kind: bound
+    var: H2_flow_slpm
+    min: 0
+    layer: input
+    on_prediction: reject
+    basis: 体积流量为非负量。
+  - id: GAS-03
+    name: H2/Ar 比例工程上限
+    kind: relation
+    expr: H2_flow_slpm <= H2_AR_RATIO_MAX * Ar_flow_slpm
+    severity: soft
+    layer: input
+    evidence_level: engineering_rule
+    basis: 氢气比例过高会显著加剧电极烧蚀并改变电弧稳定性（阈值为工程经验，可调）。
+  - id: GAS-04
+    name: 送粉速率非负
+    kind: bound
+    var: powder_feed_g_min
+    min: 0
+    layer: input
+    on_prediction: reject
+    basis: 质量流量为非负量。
+  - id: PWD-01
+    name: 粉末细端分位径不大于中位径（d10 <= d50）
+    kind: relation
+    expr: powder_d10_um <= powder_d50_um
+    layer: input
+    evidence_level: first_principles
+    on_prediction: reject
+    basis: 累积粒度分布函数单调不减，10% 分位粒径不可能大于 50% 中位粒径；违反必为录入错列或小数点错误。
+  - id: PWD-02
+    name: 粉末中位径不大于粗端分位径（d50 <= d90）
+    kind: relation
+    expr: powder_d50_um <= powder_d90_um
+    layer: input
+    evidence_level: first_principles
+    on_prediction: reject
+    basis: 累积粒度分布函数单调不减，50% 中位粒径不可能大于 90% 分位粒径。
+
+  # ---------------------------------------------------------------- 射流与粒子
+  - id: JET-01
+    name: 射流温度物理区间
+    kind: bound
+    var: jet_temperature_K
+    min: 300
+    max: 30000
+    layer: state
+    evidence_level: engineering_rule
+    on_prediction: project
+    basis: 等离子射流温度高于环境温度；直流非转移弧喷枪的射流温度上限远低于 30000 K（宽松包络，用于捕捉单位错误）。
+  - id: JET-02
+    name: 颗粒温度不超过加热它的气体温度
+    kind: relation
+    expr: particle_temperature_C + KELVIN <= jet_temperature_K
+    layer: cross
+    evidence_level: first_principles
+    on_prediction: reject
+    basis: 热力学第二定律：颗粒在射流中被对流/辐射加热，无内热源（放热反应）时其温度不可能超过加热气体的温度。常见违反原因为°C/K 单位混用。
+  - id: JET-03
+    name: 颗粒温度高于环境温度
+    kind: bound
+    var: particle_temperature_C
+    min: 0
+    layer: state
+    on_prediction: project
+    basis: 在飞行中被加热的颗粒温度不低于环境温度（下限取 0 °C 保守值）。
+  - id: JET-04
+    name: 速度非负
+    kind: bound
+    var: particle_velocity_m_s
+    min: 0
+    max: 1500
+    layer: state
+    evidence_level: engineering_rule
+    on_prediction: project
+    basis: 速度幅值非负；等离子喷涂颗粒速度远低于 1500 m/s（宽松包络）。
+  - id: JET-05
+    name: 射流速度非负且有界
+    kind: bound
+    var: jet_velocity_m_s
+    min: 0
+    max: 5000
+    layer: state
+    evidence_level: engineering_rule
+    on_prediction: project
+    basis: 速度幅值非负；射流速度上限为宽松包络（双拉瓦尔超声速射流亦远低于此值）。
+  - id: JET-06
+    name: 颗粒速度不超过射流速度
+    kind: relation
+    expr: particle_velocity_m_s <= jet_velocity_m_s
+    severity: soft
+    layer: cross
+    evidence_level: engineering_rule
+    basis: 颗粒由气体曳力加速，在加速区内速度低于气体速度；若二者测量位置不同（如颗粒在基体前测、射流在出口测）可能例外，故为软约束。
+  - id: JET-07
+    name: 颗粒温度不超过材料沸点（有沸点数据时）
+    kind: relation
+    expr: particle_temperature_C <= boiling_temperature_C
+    severity: soft
+    layer: cross
+    basis: 颗粒表面温度受蒸发潜热钳制，稳态下难以显著超过材料沸点。
+
+  # ---------------------------------------------------------------- 熔融层
+  - id: MLT-01
+    name: 熔融比例 0–100%
+    kind: bound
+    var: melting_fraction_pct
+    min: 0
+    max: 100
+    layer: melting
+    on_prediction: project
+    basis: 体积/质量分数定义域。
+  - id: MLT-02
+    name: 风险概率型指标 0–1
+    kind: bound
+    var: overheating_risk
+    min: 0
+    max: 1
+    layer: melting
+    on_prediction: project
+    basis: 概率/风险指数定义域。
+  - id: MLT-03
+    name: 飞溅破碎风险 0–1
+    kind: bound
+    var: splash_fragmentation_risk
+    min: 0
+    max: 1
+    layer: melting
+    on_prediction: project
+    basis: 概率/风险指数定义域。
+  - id: MLT-04
+    name: 铺展因子不小于 1
+    kind: bound
+    var: spread_factor
+    min: 1
+    severity: soft
+    layer: melting
+    on_prediction: flag
+    basis: 铺展因子 = 扁平粒直径 / 原始颗粒直径；颗粒撞击铺展后直径不小于原直径（破碎飞溅时统计口径可能例外）。
+  - id: MLT-05
+    name: 温度差值指标恒等式
+    kind: identity
+    expr: thermal_margin_C == particle_temperature_C - melting_temperature_C
+    abs_tol: 1.0
+    layer: melting
+    basis: thermal_margin_C 按定义为粒子温度与熔点之差（仅为温度差值指标，平台铁律：温度超过熔点 ≠ 完全熔融）。
+
+  # ---------------------------------------------------------------- 缺陷网络
+  - id: DEF-01
+    name: 孔隙率 0–100%
+    kind: bound
+    var: porosity_pct
+    min: 0
+    max: 100
+    layer: defect
+    on_prediction: project
+    basis: 体积分数定义域。
+  - id: DEF-02
+    name: 层间未结合比例 0–100%
+    kind: bound
+    var: lamellar_gap_pct
+    min: 0
+    max: 100
+    layer: defect
+    on_prediction: project
+    basis: 面积/体积分数定义域。
+  - id: DEF-03
+    name: 未熔颗粒比例 0–100%
+    kind: bound
+    var: unmelted_particle_pct
+    min: 0
+    max: 100
+    layer: defect
+    on_prediction: project
+    basis: 体积分数定义域。
+  - id: DEF-04
+    name: 缺陷相分数之和不超过 100%
+    kind: relation
+    expr: porosity_pct + unmelted_particle_pct + lamellar_gap_pct <= 100
+    severity: soft
+    layer: defect
+    basis: 互不重叠的相体积分数之和不超过 100%；若孔隙率统计口径已包含层间缝隙则可能重复计数，故为软约束。
+  - id: DEF-05
+    name: 裂纹密度非负
+    kind: bound
+    var: crack_density_mm_mm2
+    min: 0
+    layer: defect
+    on_prediction: project
+    basis: 单位面积裂纹长度为非负量。
+  - id: DEF-06
+    name: 缺陷连通度 0–1
+    kind: bound
+    var: defect_connectivity_index
+    min: 0
+    max: 1
+    layer: defect
+    on_prediction: project
+    basis: 归一化连通度指数定义域。
+  - id: DEF-07
+    name: 氧化物含量 0–100%
+    kind: bound
+    var: oxide_content_pct
+    min: 0
+    max: 100
+    layer: defect
+    on_prediction: project
+    basis: 体积分数定义域。
+
+  # ---------------------------------------------------------------- 涂层性能
+  - id: PRF-01
+    name: 结合强度非负
+    kind: bound
+    var: bond_strength_MPa
+    min: 0
+    layer: performance
+    on_prediction: project
+    basis: 拉伸断裂强度为非负量。
+  - id: PRF-02
+    name: 拉拔法结合强度测量上限
+    kind: bound
+    var: bond_strength_MPa
+    max: BOND_GLUE_LIMIT_MPa
+    severity: soft
+    layer: performance
+    evidence_level: engineering_rule
+    basis: 胶粘拉拔法测得的结合强度受胶粘剂强度上限限制，超过该值通常意味着断裂发生在胶层或记录错误（阈值可调）。
+  - id: PRF-03
+    name: 硬度为正
+    kind: bound
+    var: hardness_HV
+    min: 0
+    layer: performance
+    on_prediction: project
+    basis: 压痕硬度为正量。
+  - id: PRF-04
+    name: 磨损率非负
+    kind: bound
+    var: wear_rate_mg_m
+    min: 0
+    layer: performance
+    on_prediction: project
+    basis: 质量损失率为非负量。
+  - id: PRF-05
+    name: 腐蚀电流密度为正
+    kind: bound
+    var: corrosion_current_uA_cm2
+    min: 0
+    layer: performance
+    on_prediction: project
+    basis: 腐蚀电流密度幅值为非负量。
+  - id: PRF-06
+    name: 空蚀失重非负
+    kind: bound
+    var: cavitation_mass_loss_mg
+    min: 0
+    layer: performance
+    on_prediction: project
+    basis: 质量损失为非负量。
+  - id: PRF-07
+    name: 耦合损伤速率非负
+    kind: bound
+    var: coupled_damage_rate
+    min: 0
+    layer: performance
+    on_prediction: project
+    basis: 损伤速率为非负量。
+  - id: PRF-08
+    name: 沉积效率 0–100%
+    kind: bound
+    var: deposition_efficiency_pct
+    min: 0
+    max: 100
+    layer: performance
+    on_prediction: project
+    basis: 质量守恒：沉积到基体的粉末质量不超过送入的粉末质量。
+
+# ---------------------------------------------------------------------------
+# 单调规律（规律层约束）
+#   import_expectations: true → 自动并入 config/physics_expectations.yaml 的全部期望方向
+#   （与 L4 物理一致性检验共用同一份期望表，避免两套规则漂移）。
+#   overrides 按 "x->y" 键覆盖字段：
+#     enforce_in_training  true 时，在「物理约束训练」策略下对 XGBoost 施加单调约束
+#                          （默认 false：只审计不强制，防止把待检验假设强加给模型）
+#     features             施加单调约束的模型特征列表（含派生特征，如 total_current_A）
+#     evidence_level       证据等级
+#     max_violation_rate   链式敏感性检验允许的反向比例上限
+# ---------------------------------------------------------------------------
+monotonic:
+  import_expectations: true
+  defaults:
+    evidence_level: empirical_hypothesis
+    max_violation_rate: 0.10
+  overrides:
+    "anode1_current_A->jet_temperature_K":
+      evidence_level: first_principles
+      enforce_in_training: true
+      features: [anode1_current_A, total_current_A, electrical_power_W]
+    "H2_flow_slpm->arc_voltage_V":
+      evidence_level: first_principles
+      enforce_in_training: true
+      features: [H2_flow_slpm, H2_Ar_ratio]
+  extra:
+    - id: MON-A2
+      x: anode2_current_A
+      y: jet_temperature_K
+      dir: 正
+      evidence_level: first_principles
+      enforce_in_training: true
+      features: [anode2_current_A, total_current_A, electrical_power_W]
+      modes: [dual_anode]
+      basis: 其他参数固定时，阳极 2 电流增大 → 输入电功率增大 → 射流焓值与温度升高（与阳极 1 对称）。

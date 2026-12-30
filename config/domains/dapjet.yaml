@@ -1,0 +1,88 @@
+# config/domains/dapjet.yaml —— 领域索引：引用 V2.1 已有配置，只写 V3 新增部分（规范第 12 节）
+# 标为 TODO 的材料物性、颗粒数据列名和边界由研究者填写；平台不得自行编造数值（缺失保持 null）。
+schema_version: 1
+domain_id: dapjet-thermal-spray
+version: 3.0.0
+description: 双阳极双拉瓦尔等离子喷涂（DAPJet）跨尺度建模
+v21_mode: dual_anode                     # 对应 V2.1 src/modes 的模式键
+capabilities:
+  supports_mechanistic_priors: true
+  supports_pinn_spray: true
+  supports_spray_evolution: true
+
+includes:                                # 原样引用，不复制内容
+  schema:        config/data_schema.yaml
+  layers:        config/schema_layers.yaml
+  dictionary:    config/data_dictionary.yaml
+  constraints:   config/physics_constraints.yaml
+  expectations:  config/physics_expectations.yaml
+  derived:       config/derived_features.yaml
+  learners:      config/learners.yaml
+  retention:     config/model_selection.yaml
+  objectives:    config/objectives.yaml
+  stage_labels:  config/research_stage.yaml
+
+hierarchy:                               # 列名沿用 V2.1
+  batch_key: batch_id                    # 交叉验证分组单位；数据缺此列即硬拦截
+  experiment_key: experiment_id
+  sample_key: sample_id                  # 建模行单位
+  replicate_key: replicate_id            # 微区重复，入模前按 sample 聚合
+
+schema_additions:
+  meta:
+    sample_id:    {unit: "-", required: false}
+    replicate_id: {unit: "-", required: false}
+    source_id:    {unit: "-", required: false}
+    data_origin:  {unit: "-", categorical: true, options: [experimental, literature, cfd, model]}
+  measurement_sigma_suffix: _std
+  covariates:                            # 只用于 R5 残差诊断与图 ⑧，不作特征
+    coating_thickness_um:  {unit: um}    # TODO：按实际表头修改
+    residual_stress_MPa:   {unit: MPa}
+    alpha_gamma_ratio:     {unit: "-"}
+
+derived_additions:                       # V2.1 features.py 已有的派生特征不重复定义
+  - name: anode_current_ratio
+    expr: "anode1_current_A / anode2_current_A"
+    dims: dimensionless
+    default_enabled: false
+  - name: melting_index_derived          # 与 schema_layers 的实测 melting_index 区分
+    expr: "(particle_temperature_C + KELVIN) / (melting_temperature_C + KELVIN)"
+    dims: dimensionless
+    requires: [melting_temperature_C]    # 物性缺失则不生成，绝不补值
+    default_enabled: false
+
+materials:                               # 与 schema_layers.material_inputs 列名一致；缺失保持 null
+  AT13: {melting_temperature_C: null, latent_heat_J_kg: null, heat_capacity_J_kgK: null, density_kg_m3: null}  # TODO
+  AT40: {melting_temperature_C: null, latent_heat_J_kg: null, heat_capacity_J_kgK: null, density_kg_m3: null}  # TODO
+
+particle_aggregation:                    # 第 3.4 节；输入长表，输出写入 process_states
+  source_columns: {Tp: particle_temperature_C, Vp: particle_velocity_m_s, dp: null}   # TODO：粒径列
+  stats: [n, mean, sd, p10, p50, p90, span_p90_p10, iqr]
+  tails:
+    unmelted_tail_ratio: {variable: Tp, below: materials.melting_temperature_C}
+  min_particles_per_batch: 200
+
+data_context:                            # 第 3.8 节；口径不同的数据不得静默合并
+  torch: null                            # TODO：喷枪型号
+  powder: null                           # TODO：粉末牌号与粒度
+  instruments: {particle: null, porosity: null}   # TODO
+  source_key: source_id
+
+dag:                                     # 第 10.1 节；与 V2.1 model_chain 的三级 + 1.5 级一一对应
+  - stage: stage1
+    inputs: [structure_inputs, process_inputs, material_inputs]
+    outputs: from:process_states
+  - stage: stage15                       # 只有数据含 melting_states 标签时启用；否则跳过并记录
+    inputs: [stage1, structure_inputs, process_inputs, material_inputs]
+    outputs: from:melting_states
+    optional: true
+  - stage: stage2
+    inputs: [stage1, stage15, structure_inputs, process_inputs, material_inputs]
+    outputs: from:defect_network
+  - stage: stage3
+    inputs: [stage2]
+    covariates_as_features: false
+    outputs: from:performance_outputs
+
+search_bounds: from:schema.process_inputs   # 优化与主动学习边界默认取 min/max，可在此收窄
+must_record: [coating_thickness_um, residual_stress_MPa, alpha_gamma_ratio]

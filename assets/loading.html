@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>正在启动 · 科研机器学习平台 V4.2.0</title>
+<link rel="icon" href="platform_icon.png">
+<style>
+  @font-face {
+    font-family: "MLP Times";
+    src: local("Times New Roman"), local("TimesNewRomanPSMT");
+    font-weight: 100 500;
+    font-style: normal;
+    unicode-range: U+0020-007E, U+00A0-00FF, U+0370-03FF, U+2013-2014, U+2030-2037, U+2070-209F, U+2200-22FF;
+    size-adjust: 108%;
+    ascent-override: 92%;
+    descent-override: 20%;
+    line-gap-override: 0%;
+  }
+  @font-face {
+    font-family: "MLP Times";
+    src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Times New Roman");
+    font-weight: 600 900;
+    font-style: normal;
+    unicode-range: U+0020-007E, U+00A0-00FF, U+0370-03FF, U+2013-2014, U+2030-2037, U+2070-209F, U+2200-22FF;
+    size-adjust: 108%;
+    ascent-override: 92%;
+    descent-override: 20%;
+    line-gap-override: 0%;
+  }
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(960px 500px at 16% 12%, rgba(232, 202, 130, .14), transparent 60%),
+      radial-gradient(820px 460px at 86% 18%, rgba(212, 98, 59, .08), transparent 58%),
+      radial-gradient(760px 440px at 50% 94%, rgba(223, 166, 102, .12), transparent 60%),
+      #FCF9F2;
+    color: #24211E;
+    font-family: "MLP Times", "Times New Roman", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    position: relative;
+    overflow: hidden;
+    width: min(460px, 88vw);
+    text-align: center;
+    padding: 46px 38px 40px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    border: 1px solid #E2D6C1;
+    box-shadow: 0 12px 36px rgba(31, 24, 18, 0.07);
+  }
+  main::before {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #A94526 0%, #CC5E38 26%, #D87F50 54%, #DFA666 78%, #E8CA82 100%);
+  }
+  img {
+    width: 88px; height: 88px; border-radius: 20px;
+    box-shadow: 0 10px 26px rgba(31, 24, 18, 0.16);
+    display: block; margin: 0 auto 22px;
+  }
+  .ver {
+    display: inline-block;
+    padding: 4px 12px;
+    margin-bottom: 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #9E3F1E;
+    background: #F3E8D4;
+    border: 1px solid #E2D6C1;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-family: "MLP Times", "Times New Roman", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: #24211E;
+  }
+  p { margin: 0; font-size: 14px; line-height: 1.72; color: #5C5752; }
+  .bar { height: 4px; margin: 26px 0 18px; border-radius: 999px; overflow: hidden; background: #F3E8D4; }
+  .bar i {
+    display: block; height: 100%; width: 42%; border-radius: 999px;
+    background: linear-gradient(90deg, #A94526 0%, #D4623B 50%, #DFA666 100%);
+    animation: slide 1.5s cubic-bezier(.4, 0, .2, 1) infinite;
+  }
+  @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(285%); } }
+  @media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; opacity: .7; } }
+  a { color: #9E3F1E; text-decoration: none; font-weight: 600; }
+  a:hover { text-decoration: underline; }
+  .failed .bar { display: none; }
+</style>
+</head>
+<body>
+<main id="box">
+  <img src="platform_icon.png" alt="">
+  <div class="ver">V4.2.0 · PURE ML</div>
+  <h1>正在启动科研机器学习平台</h1>
+  <div class="bar"><i></i></div>
+  <p id="msg">正在加载科研机器学习工作台（离线绿色便携版），就绪后将自动进入。</p>
+</main>
+<script>
+  var params = new URLSearchParams(location.search);
+  var port = /^\d+$/.test(params.get("port") || "") ? params.get("port") : "8501";
+  var target = "http://127.0.0.1:" + port;
+  var started = Date.now();
+  var LIMIT_MS = 120000;
+
+  function probe() {
+    fetch(target + "/_stcore/health", { mode: "no-cors", cache: "no-store" })
+      .then(function () { location.replace(target); })
+      .catch(function () {
+        if (Date.now() - started > LIMIT_MS) {
+          document.getElementById("box").className = "failed";
+          document.querySelector("h1").textContent = "启动时间过长";
+          document.getElementById("msg").innerHTML =
+            '平台还没有就绪。可以稍候片刻再<a href="' + target + '">手动打开</a>，' +
+            "或查看项目目录下 outputs/logs 中最新的 launch 日志。";
+          return;
+        }
+        setTimeout(probe, 1000);
+      });
+  }
+  probe();
+</script>
+</body>
+</html>

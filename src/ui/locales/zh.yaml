@@ -1,0 +1,22 @@
+app_title: 科研机器学习平台 V4.2.0
+nav_home: 一键分析
+nav_results: 结果与结论卡
+nav_predict: 预测
+nav_optimize: 优化推荐
+nav_jobs: 运行监视
+nav_zoo: 模型库
+nav_ledger: 账本与回放
+nav_help: 帮助与诊断包
+nav_wizard: 首次使用向导
+legacy_link: 旧版 V2.1（只读）入口：http://127.0.0.1:8502（双击「旧版V2.1_只读」启动）
+expert: 专家设置
+start: 开始分析
+q1: 要预测哪一列？
+q2: 哪一列表示独立的实验批次或文献来源？
+q3: 同一个样品是否测了多次？
+understanding: 平台的理解
+stage_check: 检查数据
+stage_compare: 比较模型
+stage_verify: 核实结果
+stage_figures: 生成图表
+can_close: 分析在后台进行，可以关掉浏览器；重新打开后结果仍在。

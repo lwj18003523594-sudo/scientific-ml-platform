@@ -1,0 +1,1459 @@
+/* 组件样式（V4.3 曦光极光 Aurora Dusk · 毛玻璃面板 + Taste 细节打磨版）。只引用 tokens.css 中的变量，不写颜色值和字号（U1）。 */
+
+/* ---------- 画布与全局光学排印渲染（Mistral 纯白编辑画布 + 暖奶油功能区 + 新罗马数字英文对齐） ---------- */
+html, body, .stApp {
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: var(--font-text);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+.stApp { font-size: var(--fs-callout); line-height: var(--lh-callout); letter-spacing: 0.004em; }
+[data-testid="stHeader"] { background: transparent; height: 0; }
+[data-testid="stDecoration"], [data-testid="stStatusWidget"] { display: none; }
+[data-testid="stToolbar"] { right: var(--s-12); }
+[data-testid="stMainBlockContainer"], .block-container {
+  max-width: var(--content-max);
+  padding: var(--s-20) var(--s-40) var(--s-96);
+  margin: 0 auto;
+}
+
+/* ---------- V4.3 曦光极光全屏背景 + 毛玻璃内容面板 ---------- */
+.stApp { isolation: isolate; }
+.stApp::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--bg-veil), var(--bg-image) center center / cover no-repeat, var(--page-bg);
+}
+[data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stBottom"] > div {
+  background: transparent;
+}
+[data-testid="stMainBlockContainer"], .block-container {
+  margin: var(--s-24) auto var(--s-48);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--glass-shadow);
+}
+@supports ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+  [data-testid="stMainBlockContainer"], .block-container {
+    backdrop-filter: blur(30px) saturate(135%);
+    -webkit-backdrop-filter: blur(30px) saturate(135%);
+  }
+}
+.stApp p, .stApp li, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+.stApp input, .stApp textarea, .stApp select, .stApp button,
+.stApp table, .stApp th, .stApp td,
+.stApp [data-testid="stMetricValue"], .stApp [data-testid="stMetricLabel"], .stApp [data-testid="stMetricDelta"],
+.stApp [data-baseweb="select"], .stApp [data-baseweb="input"], .stApp [data-baseweb="textarea"], .stApp [data-baseweb="tag"],
+[data-baseweb="popover"], [data-baseweb="popover"] li, [data-baseweb="popover"] [role="option"] {
+  font-family: var(--font-text);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+.stApp table th, .stApp table td { vertical-align: middle; }
+.stApp button p { line-height: 1.35; margin: 0; }
+[data-testid="stMarkdownContainer"] p {
+  font-size: var(--fs-callout);
+  line-height: 1.72;
+  letter-spacing: 0.005em;
+  color: var(--text);
+}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+  font-size: var(--fs-sub);
+  line-height: 1.64;
+  color: var(--text-2);
+}
+[data-testid="stWidgetLabel"] { margin-bottom: var(--s-6); }
+[data-testid="stWidgetLabel"] p {
+  font-size: var(--fs-ctl);
+  color: var(--text);
+  font-weight: 500;
+  letter-spacing: 0.008em;
+}
+[data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] { margin-bottom: var(--s-2); }
+
+/* 标签页：Mistral 暖奶油胶囊栏 + 纯白抬升激活项 */
+[data-baseweb="tab-list"] {
+  justify-content: center;
+  gap: var(--s-6);
+  padding: var(--s-4);
+  background: var(--cream-soft);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-sm);
+  width: fit-content;
+  margin: 0 auto var(--s-20);
+}
+[data-baseweb="tab-list"] button {
+  border-radius: var(--r-xs);
+  padding: var(--s-6) var(--s-20);
+  transition: background var(--motion-fast) var(--ease-fast), color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+[data-baseweb="tab-list"] button[aria-selected="true"] {
+  background: var(--grad-card);
+  box-shadow: var(--shadow-1);
+}
+[data-baseweb="tab-list"] button[aria-selected="true"] p {
+  color: var(--brand-blue-text);
+  font-weight: 600;
+}
+[data-baseweb="tab-list"] button p { font-size: var(--fs-ctl); font-weight: 500; color: var(--text-2); }
+[data-baseweb="tab-highlight"] { display: none; }
+[data-baseweb="tab-border"] { display: none; }
+code, pre, .mlp-num,
+[data-testid="stCode"] pre,
+[data-testid="stCode"] code {
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+[data-testid="stCode"] pre {
+  background: var(--code-bg);
+  color: var(--code-text);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+}
+hr { border-color: var(--hairline); margin: var(--s-24) 0; }
+section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 1px solid var(--cream-border); }
+
+/* 焦点环：2px Mistral 日落橙 + 暖金柔光（第 8.7 节） */
+.stApp :focus-visible {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--sakura-soft);
+  border-radius: var(--r-sm);
+}
+
+/* ---------- 按钮：Mistral 8px 利落编辑几何 + 明确主次层级 ---------- */
+.stApp button[data-testid="stBaseButton-primary"] {
+  background: var(--grad-primary);
+  color: var(--on-accent);
+  border: 1px solid var(--sunset-deep);
+  border-radius: var(--r-sm);
+  min-height: 44px;
+  padding: 0 var(--s-24);
+  font-size: var(--fs-callout);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: var(--shadow-btn);
+  transition: filter var(--motion-fast) var(--ease-fast), transform var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.stApp button[data-testid="stBaseButton-primary"] p {
+  color: var(--on-accent);
+  font-size: var(--fs-callout);
+  font-weight: 600;
+}
+.stApp button[data-testid="stBaseButton-primary"]:hover {
+  filter: brightness(1.06);
+  color: var(--on-accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-2);
+}
+.stApp button[data-testid="stBaseButton-primary"]:active { transform: scale(.985); }
+
+.stApp button[data-testid="stBaseButton-tertiary"], .stApp [data-testid="stPopoverButton"][kind="tertiary"] {
+  color: var(--brand-blue-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  min-height: 38px;
+  padding: 0 var(--s-14);
+  transition: background var(--motion-fast) var(--ease-fast), transform var(--motion-fast) var(--ease-fast);
+}
+.stApp button[data-testid="stBaseButton-tertiary"] p, .stApp [data-testid="stPopoverButton"][kind="tertiary"] p {
+  color: var(--brand-blue-text);
+  font-size: var(--fs-ctl);
+  font-weight: 500;
+}
+.stApp button[data-testid="stBaseButton-tertiary"]:hover, .stApp [data-testid="stPopoverButton"][kind="tertiary"]:hover {
+  background: var(--cream-soft);
+}
+.stApp button[data-testid="stBaseButton-tertiary"]:active, .stApp [data-testid="stPopoverButton"][kind="tertiary"]:active {
+  transform: scale(.985);
+}
+
+.stApp button[data-testid="stBaseButton-secondary"],
+.stApp [data-testid="stPopoverButton"]:not([kind="tertiary"]),
+.stApp .st-key-topbar [data-testid="stPopoverButton"] {
+  background: var(--grad-card);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  min-height: 38px;
+  padding: 0 var(--s-16);
+  font-size: var(--fs-ctl);
+  box-shadow: var(--shadow-1);
+  transition: background var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast), transform var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.stApp button[data-testid="stBaseButton-secondary"] p, .stApp [data-testid="stPopoverButton"] p {
+  color: var(--text);
+  font-size: var(--fs-ctl);
+  font-weight: 500;
+}
+.stApp button[data-testid="stBaseButton-secondary"]:hover,
+.stApp .st-key-topbar [data-testid="stPopoverButton"]:hover {
+  background: var(--cream-soft);
+  border-color: var(--brand-blue);
+  box-shadow: var(--shadow-2);
+  transform: translateY(-1px);
+}
+.stApp button[data-testid="stBaseButton-secondary"]:active { transform: scale(.985); }
+.stApp button:disabled { opacity: .45; box-shadow: none; transform: none; }
+[data-testid="stDownloadButton"] button {
+  background: var(--cream-soft);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-sm);
+}
+[data-testid="stDownloadButton"] button:hover {
+  background: var(--cream);
+  border-color: var(--brand-blue);
+}
+
+/* ---------- 输入控件、模块化参数单元格、折叠面板与数据表 ---------- */
+.stApp [data-baseweb="input"],
+.stApp [data-baseweb="base-input"],
+.stApp [data-baseweb="select"] > div,
+.stApp [data-baseweb="textarea"] {
+  background-color: var(--input-bg) !important;
+  background: var(--input-bg) !important;
+  color: var(--input-text) !important;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  min-height: 40px;
+  transition: border-color var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.stApp [data-baseweb="base-input"] {
+  border: 0;
+  min-height: auto;
+}
+.stApp [data-baseweb="input"]:hover,
+.stApp [data-baseweb="select"] > div:hover,
+.stApp [data-baseweb="textarea"]:hover {
+  border-color: var(--brand-blue);
+  background: var(--input-bg) !important;
+}
+.stApp [data-baseweb="input"]:focus-within,
+.stApp [data-baseweb="select"] > div:focus-within,
+.stApp [data-baseweb="textarea"]:focus-within {
+  border-color: var(--brand-blue);
+  background: var(--input-bg) !important;
+  box-shadow: 0 0 0 3px var(--sakura-soft);
+}
+/* 禁止下拉框与输入框内部子元素重复绘制聚焦外轮廓 */
+.stApp [data-baseweb="select"] :focus-visible,
+.stApp [data-baseweb="input"] :focus-visible,
+.stApp [data-baseweb="textarea"] :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+/* 强制所有文本框、数值框、多行框与下拉框内部字体清晰黑色（含深色模式与禁用态） */
+.stApp input,
+.stApp textarea,
+.stApp [data-baseweb="input"] input,
+.stApp [data-baseweb="base-input"] input,
+.stApp [data-baseweb="textarea"] textarea,
+.stApp [data-testid="stTextInput"] input,
+.stApp [data-testid="stNumberInput"] input,
+.stApp [data-testid="stTextArea"] textarea,
+.stApp [data-baseweb="select"] span,
+.stApp [data-baseweb="select"] div,
+.stApp [data-baseweb="select"] input {
+  color: var(--input-text) !important;
+  -webkit-text-fill-color: var(--input-text) !important;
+  caret-color: var(--input-text) !important;
+  font-family: var(--font-text) !important;
+  font-size: var(--fs-ctl);
+  line-height: 1.45;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.stApp input:disabled,
+.stApp textarea:disabled,
+.stApp [data-baseweb="input"] input:disabled,
+.stApp [data-baseweb="textarea"] textarea:disabled {
+  color: var(--input-text-muted) !important;
+  -webkit-text-fill-color: var(--input-text-muted) !important;
+  opacity: 1 !important;
+}
+.stApp input::placeholder,
+.stApp textarea::placeholder {
+  color: var(--input-text-muted) !important;
+  -webkit-text-fill-color: var(--input-text-muted) !important;
+  opacity: .78 !important;
+}
+.stApp [data-baseweb="select"] svg,
+.stApp [data-testid="stNumberInputStepDown"],
+.stApp [data-testid="stNumberInputStepUp"] {
+  color: var(--input-text) !important;
+  fill: var(--input-text) !important;
+}
+.stApp [data-testid="stNumberInputStepDown"],
+.stApp [data-testid="stNumberInputStepUp"] {
+  background-color: var(--input-bg) !important;
+}
+/* 新版 Streamlit 输入框外壳不再带 data-baseweb：直接给 input / textarea 的父层铺白底，保证黑字在深色模式下同样清晰 */
+.stApp :is([data-testid="stNumberInput"], [data-testid="stTextInput"], [data-testid="stTextArea"], [data-testid="stDateInput"], [data-testid="stTimeInput"]) div:has(> input),
+.stApp :is([data-testid="stTextArea"], [data-testid="stChatInput"]) div:has(> textarea),
+.stApp [data-testid="stNumberInputContainer"] {
+  background-color: var(--input-bg) !important;
+}
+.stApp [data-baseweb="tag"] {
+  background-color: var(--border-strong) !important;
+  color: var(--input-text) !important;
+}
+.stApp [data-baseweb="tag"] span {
+  color: var(--input-text) !important;
+  -webkit-text-fill-color: var(--input-text) !important;
+}
+/* 下拉菜单浮层（挂载在 body 根部）同步白底黑字高对比 */
+[data-baseweb="popover"] [data-baseweb="menu"],
+[data-baseweb="popover"] [role="listbox"],
+[data-baseweb="popover"] [role="option"],
+[data-baseweb="popover"] li {
+  background-color: var(--input-bg) !important;
+  color: var(--input-text) !important;
+  font-family: var(--font-text) !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+[data-baseweb="popover"] [role="option"]:hover,
+[data-baseweb="popover"] [aria-selected="true"] {
+  background-color: var(--hairline) !important;
+  color: var(--input-text) !important;
+}
+[data-testid="stSlider"] { padding-top: var(--s-4); padding-bottom: var(--s-8); }
+[data-testid="InputInstructions"] { display: none; }
+
+/* 滑块 + 精确数值框模块化参数单元格：Mistral 暖奶油底 + 清晰数值胶囊 */
+.mlp-pctl-lbl {
+  font-size: var(--fs-ctl);
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+[class*="st-key-pctl_"] {
+  background: var(--cream-soft);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: var(--s-10) var(--s-14) var(--s-4);
+  margin-bottom: var(--s-10);
+  transition: border-color var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+[class*="st-key-pctl_"]:hover,
+[class*="st-key-pctl_"]:focus-within {
+  background: var(--cream);
+  border-color: var(--cream-border);
+  box-shadow: var(--shadow-1);
+}
+[class*="st-key-pctl_"] [data-testid="stSlider"] {
+  padding-top: var(--s-2);
+  padding-bottom: var(--s-2);
+  margin-top: calc(-1 * var(--s-4));
+}
+[class*="st-key-pctl_"] [data-testid="stSliderThumbValue"],
+[class*="st-key-pctl_"] [data-testid="stSliderTickBar"] {
+  display: none;
+}
+[class*="st-key-pnum_"] [data-testid="stNumberInputStepDown"],
+[class*="st-key-pnum_"] [data-testid="stNumberInputStepUp"] {
+  display: none;
+}
+[class*="st-key-pnum_"] [data-baseweb="input"] {
+  min-height: 30px;
+  border-radius: var(--r-xs);
+  background: var(--input-bg) !important;
+  border-color: var(--cream-border);
+}
+[class*="st-key-pnum_"] input {
+  text-align: right;
+  font-family: var(--font-mono) !important;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  font-size: var(--fs-sub);
+  line-height: 1.35;
+  color: var(--input-text) !important;
+  -webkit-text-fill-color: var(--input-text) !important;
+  padding: 2px var(--s-10);
+}
+
+[data-testid="stExpander"] details {
+  background: var(--grad-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+  margin-top: var(--s-10);
+  transition: border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+[data-testid="stExpander"] details:hover { border-color: var(--cream-border); }
+[data-testid="stExpander"] summary { padding: var(--s-14) var(--s-20); }
+[data-testid="stExpander"] summary p { font-size: var(--fs-ctl); font-weight: 600; color: var(--text); letter-spacing: 0.008em; }
+[data-testid="stExpanderDetails"] { padding: var(--s-8) var(--s-20) var(--s-20); }
+[data-testid="stDataFrame"], [data-testid="stTable"] {
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+  --gdg-font-family: var(--font-text);
+  font-family: var(--font-text);
+}
+[data-testid="stDataFrame"] * {
+  --gdg-font-family: var(--font-text);
+}
+[data-testid="stAlert"] { border-radius: var(--r-card); }
+
+/* 上传区：Mistral 暖奶油表单面板质感 */
+[data-testid="stFileUploaderDropzone"] {
+  background: var(--grad-cream);
+  border: 1.5px dashed var(--cream-border);
+  border-radius: var(--r-lg);
+  min-height: 204px;
+  box-shadow: var(--shadow-1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-12);
+  padding: var(--s-32) var(--s-28);
+  transition: border-color var(--motion-base) var(--ease-base), transform var(--motion-base) var(--ease-base), box-shadow var(--motion-base) var(--ease-base);
+}
+[data-testid="stFileUploaderDropzone"]:hover,
+[data-testid="stFileUploaderDropzone"]:focus-within {
+  border-color: var(--brand-blue);
+  box-shadow: var(--shadow-2);
+  transform: translateY(-2px);
+}
+[data-testid="stFileUploaderDropzone"]::before {
+  order: -3;
+  content: "upload_file";
+  font-family: "Material Symbols Rounded";
+  font-size: var(--fs-title1);
+  line-height: 1;
+  color: var(--brand-blue);
+  padding: var(--s-12);
+  border-radius: var(--r-card);
+  background: var(--grad-card);
+  border: 1px solid var(--cream-border);
+  -webkit-font-feature-settings: "liga";
+  font-feature-settings: "liga";
+}
+[data-testid="stFileUploaderDropzone"]::after {
+  order: -2;
+  content: "把 Excel 或 CSV 实验表拖到这里";
+  font-size: var(--fs-card-title);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.stApp [data-testid="stFileUploaderDropzone"] button p { font-size: 0; }
+.stApp [data-testid="stFileUploaderDropzone"] button p::after { content: "或者从电脑选择文件"; font-size: var(--fs-ctl); }
+[data-testid="stFileUploaderDropzoneInstructions"] { order: 1; text-align: center; }
+[data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0; }
+[data-testid="stFileUploaderDropzoneInstructions"] span::after {
+  content: "支持 CSV、XLSX、XLS 格式，单个文件不超过 200 MB · 原文件只读保留";
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+/* ---------- 顶部 Mistral 标志性日落条纹导航坞 ---------- */
+.st-key-topbar {
+  position: sticky;
+  top: var(--s-10);
+  z-index: 990;
+  margin: 0 0 var(--s-28);
+  padding: var(--s-14) var(--s-16) var(--s-12);
+  background: var(--grad-card);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+.st-key-topbar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--sunset-stripe);
+}
+@supports ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+  .st-key-topbar {
+    background: var(--glass-strong);
+    backdrop-filter: saturate(160%) blur(20px);
+    -webkit-backdrop-filter: saturate(160%) blur(20px);
+  }
+}
+.mlp-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-height: 36px;
+  font-size: var(--fs-ctl);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.mlp-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  background: var(--grad-brand);
+  box-shadow: var(--shadow-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mlp-brand-mark .mi {
+  color: var(--on-accent);
+  font-size: var(--fs-icon-sm);
+  vertical-align: 0;
+}
+.stApp .st-key-topbar [data-testid="stPopoverButton"] {
+  padding: 0 var(--s-12);
+  min-height: 36px;
+}
+.stApp .st-key-topbar [data-testid="stButtonGroup"] {
+  background: var(--cream-soft);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-sm);
+  padding: 3px;
+  width: fit-content;
+  margin: 0 auto;
+}
+.stApp .st-key-topbar [data-testid="stButtonGroup"] > [role$="group"] {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+}
+.stApp .st-key-topbar [data-testid="stButtonGroup"] button {
+  border-radius: var(--r-xs);
+  border: 1px solid transparent !important;
+  background: transparent;
+  box-shadow: none;
+  min-height: 30px;
+  font-size: var(--fs-caption);
+  padding: var(--s-4) var(--s-10) !important;
+  margin: 0 !important;
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-fast), color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.stApp .st-key-topbar [data-testid="stButtonGroup"] button p { font-size: var(--fs-caption); color: var(--text-2); font-weight: 500; }
+
+/* 双核工作台切换器：Mistral 深墨高对比激活态（一眼区分 CAE 与 ML 双核） */
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] {
+  background: var(--cream);
+  border-radius: var(--r-pill);
+  padding: 3px;
+}
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button {
+  border-radius: var(--r-pill);
+  padding: var(--s-4) var(--s-14) !important;
+}
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[kind$="Active"],
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[aria-checked="true"] {
+  background: var(--ink-solid);
+  border: 1px solid var(--ink-solid) !important;
+  box-shadow: var(--shadow-1);
+}
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[kind$="Active"] p,
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[aria-checked="true"] p {
+  color: var(--on-ink);
+  font-weight: 600;
+}
+
+/* 二级子导航栏：暖奶油激活底 + 深陶橙清晰文字 */
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[kind$="Active"],
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[aria-checked="true"] {
+  background: var(--grad-card);
+  border: 1px solid var(--cream-border) !important;
+  box-shadow: var(--shadow-1);
+}
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[kind$="Active"] p,
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[aria-checked="true"] p {
+  color: var(--brand-blue-text);
+  font-weight: 600;
+}
+.stApp .st-key-topbar [data-testid="stButtonGroup"] button:hover { background: var(--cream-deep); }
+.stApp .st-key-topbar [data-testid="stButtonGroup"] button:hover p { color: var(--text); }
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[kind$="Active"]:hover,
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[aria-checked="true"]:hover {
+  background: var(--ink-solid);
+}
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[kind$="Active"]:hover p,
+.stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] button[aria-checked="true"]:hover p {
+  color: var(--on-ink);
+}
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[kind$="Active"]:hover,
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[aria-checked="true"]:hover {
+  background: var(--grad-card);
+}
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[kind$="Active"]:hover p,
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] button[aria-checked="true"]:hover p {
+  color: var(--brand-blue-text);
+}
+.st-key-topbar button p, .st-key-topbar button span { white-space: nowrap; }
+.st-key-toolbar_controls > [data-testid="stElementContainer"]:has(.mlp-brand) {
+  flex: 0 0 auto;
+  width: fit-content;
+}
+.st-key-toolbar_controls > .st-key-wb_switcher { margin-inline-end: auto; }
+.st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg),
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [data-testid="stButtonGroup"] {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.stApp .st-key-topbar :is(.st-key-nav, .st-key-cae_nav_seg) [role="radiogroup"] {
+  display: grid;
+  width: 100%;
+  max-width: 100%;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.stApp .st-key-topbar [data-testid="stButtonGroup"] button { min-width: 0; }
+.stApp .st-key-topbar [data-testid="stButtonGroup"] button p {
+  font-size: var(--fs-ctl);
+  line-height: 1.45;
+}
+.st-key-topbar > [data-testid="stElementContainer"] { margin: 0; }
+
+/* 后台任务细环形进度 */
+.mlp-ring {
+  --p: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-block;
+  vertical-align: middle;
+  background: conic-gradient(var(--brand-blue) calc(var(--p) * 1%), var(--hairline) 0);
+  -webkit-mask: radial-gradient(circle, transparent 7px, var(--text) 8px);
+  mask: radial-gradient(circle, transparent 7px, var(--text) 8px);
+}
+
+/* ---------- 底部浮动操作栏（Mistral 暖奶油高亮条 + 日落主按钮） ---------- */
+.st-key-actionbar {
+  position: sticky;
+  bottom: var(--s-16);
+  z-index: 980;
+  margin-top: var(--s-32);
+  padding: var(--s-14) var(--s-24);
+  border-radius: var(--r-card);
+  background: var(--cream);
+  box-shadow: var(--shadow-2);
+  border: 1px solid var(--cream-border);
+}
+@supports ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+  .st-key-actionbar {
+    background: color-mix(in srgb, var(--cream) 92%, var(--surface));
+    backdrop-filter: saturate(160%) blur(20px);
+    -webkit-backdrop-filter: saturate(160%) blur(20px);
+  }
+}
+.mlp-why { font-size: var(--fs-ctl); color: var(--text-2); line-height: 1.6; }
+.mlp-why b { color: var(--text); font-weight: 600; }
+
+/* ---------- 文字层级、Mistral 衬线展示风与科学数字对齐 ---------- */
+.mlp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-6);
+  padding: var(--s-4) var(--s-12);
+  margin-bottom: var(--s-12);
+  border-radius: var(--r-pill);
+  background: var(--cream-deep);
+  border: 1px solid var(--cream-border);
+  color: var(--brand-blue-text);
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mlp-display {
+  font-family: var(--font-display);
+  font-size: var(--fs-hero);
+  font-weight: 500;
+  line-height: 1.22;
+  letter-spacing: -0.024em;
+  color: var(--text);
+  margin: 0;
+  text-align: center;
+}
+.mlp-ver {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--s-4);
+  padding: 2px var(--s-8);
+  border-radius: var(--r-pill);
+  background: var(--cream-deep);
+  border: 1px solid var(--cream-border);
+  color: var(--brand-blue-text);
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.mlp-page-head { text-align: center; margin: var(--s-8) auto var(--s-24); max-width: var(--text-max); }
+.mlp-page-head.inline { text-align: left; margin: var(--s-8) 0 var(--s-16); max-width: 100%; }
+.mlp-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-page);
+  font-weight: 500;
+  line-height: 1.28;
+  letter-spacing: -0.018em;
+  color: var(--text);
+  margin: 0;
+}
+.mlp-page-head .mlp-lead { margin: var(--s-10) auto 0; text-align: center; max-width: var(--text-max); }
+.mlp-page-head.inline .mlp-lead { text-align: left; margin: var(--s-6) 0 0; }
+.mlp-q-head { text-align: center; margin: var(--s-8) auto var(--s-24); max-width: var(--text-max); }
+.mlp-q-step {
+  display: inline-block;
+  padding: var(--s-4) var(--s-14);
+  border-radius: var(--r-pill);
+  background: var(--cream-deep);
+  border: 1px solid var(--cream-border);
+  color: var(--brand-blue-text);
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  margin-bottom: var(--s-12);
+}
+.mlp-q-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-q);
+  font-weight: 500;
+  line-height: 1.36;
+  letter-spacing: -0.014em;
+  color: var(--text);
+  margin: 0 0 var(--s-8);
+  text-align: center;
+}
+.mlp-q-hint { font-size: var(--fs-callout); line-height: 1.66; color: var(--text-2); margin: 0 auto; text-align: center; }
+.mlp-title2 {
+  position: relative;
+  font-size: var(--fs-sec);
+  font-weight: var(--fw-title2);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin: var(--s-28) 0 var(--s-14);
+  padding-left: var(--s-14);
+}
+.mlp-title2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  border-radius: var(--r-pill);
+  background: var(--grad-brand);
+}
+.mlp-title2.center { text-align: center; padding-left: 0; }
+.mlp-title2.center::before { display: none; }
+.mlp-headline {
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-headline);
+  line-height: 1.44;
+  letter-spacing: -0.008em;
+  color: var(--text);
+  margin: 0 0 var(--s-8);
+}
+.mlp-lead { font-size: var(--fs-callout); line-height: 1.7; color: var(--text-2); margin: 0 0 var(--s-20); }
+.mlp-caption { font-size: var(--fs-sub); line-height: 1.66; color: var(--text-2); margin: var(--s-6) 0; }
+.mlp-body {
+  font-size: var(--fs-callout);
+  line-height: 1.74;
+  letter-spacing: 0.005em;
+  color: var(--text);
+  max-width: 100%;
+  margin: var(--s-8) 0;
+}
+.mlp-term {
+  border-bottom: 1px dashed var(--border-strong);
+  cursor: help;
+  text-decoration: none;
+  padding-bottom: 1px;
+  transition: border-color var(--motion-fast) var(--ease-fast);
+}
+.mlp-term:hover { border-bottom-color: var(--brand-blue); }
+
+/* 标志性 Mistral 日落收尾横带 */
+.mlp-sunset-bar {
+  height: 4px;
+  width: 100%;
+  border-radius: var(--r-pill);
+  background: var(--sunset-stripe);
+  margin: var(--s-32) 0 var(--s-12);
+}
+
+.mlp-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-16);
+  align-items: center;
+  background: var(--grad-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: var(--s-14) var(--s-20);
+  margin-bottom: var(--s-10);
+  box-shadow: var(--shadow-1);
+  transition: border-color var(--motion-fast) var(--ease-fast), transform var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast);
+}
+.mlp-row:hover { background: var(--cream-soft); border-color: var(--cream-border); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+.mlp-row .t { font-size: var(--fs-callout); font-weight: 500; color: var(--text); }
+.mlp-row .mlp-caption { margin: 2px 0 0; }
+.mlp-list { margin: var(--s-12) 0 0; padding-left: var(--s-20); max-width: 100%; }
+.mlp-list li {
+  font-size: var(--fs-callout);
+  line-height: 1.72;
+  letter-spacing: 0.004em;
+  color: var(--text);
+  margin: 0 0 var(--s-10);
+}
+.mlp-headline + .mlp-badge, .mlp-headline + span .mlp-badge { margin-top: var(--s-4); }
+
+/* 页面内的分段胶囊与多选胶囊：Mistral 纯白默认 + 深墨 / 暖奶油选中态 */
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) > [role$="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+}
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button {
+  border-radius: var(--r-pill);
+  margin: 0;
+  min-height: 36px;
+  padding: var(--s-6) var(--s-16);
+  border: 1px solid var(--hairline);
+  background: var(--grad-card);
+  transition: background var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast), transform var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button[kind$="Active"],
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button[aria-checked="true"] {
+  background: var(--cream-deep);
+  border-color: var(--brand-blue);
+  box-shadow: var(--shadow-1);
+}
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button[kind$="Active"] p,
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button[aria-checked="true"] p {
+  color: var(--brand-blue-text);
+  font-weight: 600;
+}
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button:hover {
+  border-color: var(--cream-border);
+  background: var(--cream-soft);
+}
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button:active {
+  transform: scale(.985);
+}
+.stApp [data-testid="stButtonGroup"]:not(.st-key-topbar *) button p {
+  font-size: var(--fs-ctl);
+  font-weight: 500;
+}
+
+.mi {
+  font-family: "Material Symbols Rounded";
+  font-weight: normal;
+  font-style: normal;
+  font-size: var(--fs-icon);
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  direction: ltr;
+  -webkit-font-feature-settings: "liga";
+  font-feature-settings: "liga";
+  -webkit-font-smoothing: antialiased;
+  vertical-align: -0.18em;
+}
+.mi-lg { font-size: var(--fs-title2); vertical-align: middle; }
+
+/* ---------- Mistral 卡片与容器体系（白卡常规 + 暖奶油重点面板） ---------- */
+.mlp-card {
+  background: var(--grad-card);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+  padding: var(--s-24) var(--s-28);
+  border: 1px solid var(--hairline);
+  transition: border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.mlp-card--cream {
+  background: var(--grad-cream);
+  border-color: var(--cream-border);
+}
+.mlp-card + .mlp-card { margin-top: var(--s-20); }
+.mlp-card--click {
+  transition: transform var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast);
+}
+.mlp-card--click:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: var(--cream-border); }
+
+.st-key-sheet, [class*="st-key-sheet_"] {
+  background: var(--grad-card);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+  padding: var(--s-24) var(--s-28);
+  border: 1px solid var(--hairline);
+  margin-bottom: var(--s-16);
+  transition: border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.st-key-sheet:hover, [class*="st-key-sheet_"]:hover { border-color: var(--cream-border); }
+
+/* 重点交互面板采用 Mistral 标志性暖奶油表面（预测输出卡、向导提问卡、当前激活 CAE 模板卡） */
+.st-key-sheet_pred,
+[class*="st-key-sheet_qcard_"],
+.st-key-sheet_cae_wb_session_bar,
+.st-key-sheet_train_entry {
+  background: var(--grad-cream);
+  border-color: var(--cream-border);
+}
+.st-key-sheet_cae_wb_session_bar {
+  padding: var(--s-12) var(--s-20);
+}
+.st-key-sheet_cae_wb_card_active {
+  background: var(--grad-cream);
+  border: 2px solid var(--brand-blue);
+  box-shadow: var(--shadow-2);
+}
+
+.mlp-grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-20);
+  margin: var(--s-28) 0 var(--s-28);
+}
+.mlp-grid3 > .mlp-card { margin-top: 0; }
+.mlp-feature {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: var(--s-24);
+  transition: transform var(--motion-base) var(--ease-base), box-shadow var(--motion-base) var(--ease-base), border-color var(--motion-base) var(--ease-base), background var(--motion-base) var(--ease-base);
+}
+.mlp-feature:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2);
+  border-color: var(--cream-border);
+  background: var(--cream-soft);
+}
+.mlp-feature .mi {
+  color: var(--brand-blue);
+  display: inline-flex;
+  margin-bottom: var(--s-14);
+  padding: var(--s-12);
+  border-radius: var(--r-sm);
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+}
+.mlp-feature .mlp-headline { text-align: left; margin-bottom: var(--s-8); }
+.mlp-feature p { font-size: var(--fs-sub); line-height: 1.68; color: var(--text-2); margin: 0; text-align: left; }
+
+/* ---------- 首页主视觉：Mistral 暖奶油编辑首屏 + 日落底带 ---------- */
+.mlp-hero {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  padding: var(--s-28) var(--s-32) var(--s-24);
+  margin-bottom: var(--s-20);
+  background: var(--grad-hero);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.mlp-hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--sunset-stripe);
+}
+.mlp-hero .mlp-lead { margin: var(--s-10) auto var(--s-12); text-align: center; max-width: var(--text-max); }
+.mlp-hero-svg { display: block; width: min(440px, 100%); height: auto; margin: var(--s-12) auto 0; }
+.mlp-hero-svg .pt { fill: var(--ink-solid); opacity: 0; animation: mlp-drop var(--motion-slow) var(--ease-hero) forwards; }
+.mlp-hero-svg .band { fill: var(--sakura-soft); opacity: 0; transform-origin: 50% 50%; animation: mlp-band var(--motion-hero) var(--ease-hero) 1.1s forwards; }
+.mlp-hero-svg .curve { fill: none; stroke: var(--brand-blue); stroke-width: 3; stroke-linecap: round; }
+.mlp-hero-svg .wipe { transform-origin: 0 50%; transform: scaleX(0); animation: mlp-wipe var(--motion-hero) var(--ease-hero) .6s forwards; }
+.mlp-hero-svg .badge { opacity: 0; animation: mlp-pop var(--motion-slow) var(--ease-hero) 1.95s forwards; }
+.mlp-hero-svg .badge rect { fill: var(--surface); stroke: var(--ok); stroke-width: 2; }
+.mlp-hero-svg .badge text { fill: var(--text); font-family: var(--font-text); font-weight: 600; font-size: var(--fs-ctl); }
+.mlp-hero-svg .wipe, .mlp-hero-svg .band, .mlp-hero-svg .pt, .mlp-hero-svg .badge { transform-box: fill-box; }
+.mlp-hero-svg .axis { stroke: var(--cream-border); stroke-width: 1.5; }
+
+/* ---------- 可信度徽章与语义胶囊 ---------- */
+.mlp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-6);
+  padding: var(--s-4) var(--s-12);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--cream-border);
+  font-size: var(--fs-ctl);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  background: var(--cream-soft);
+  white-space: nowrap;
+}
+.mlp-badge .mi { font-size: var(--fs-icon); vertical-align: 0; }
+.mlp-badge.ok { border-color: var(--ok); background: var(--ok-soft); } .mlp-badge.ok .mi { color: var(--ok); }
+.mlp-badge.warn { border-color: var(--warn); background: var(--warn-soft); } .mlp-badge.warn .mi { color: var(--warn); }
+.mlp-badge.stop { border-color: var(--stop); background: var(--stop-soft); } .mlp-badge.stop .mi { color: var(--stop); }
+.mlp-badge.info { border-color: var(--cream-border); background: var(--cream-deep); } .mlp-badge.info .mi { color: var(--brand-blue); }
+
+/* ---------- 提示（三句话，左侧 Mistral 日落色条） ---------- */
+.mlp-notice {
+  position: relative;
+  background: var(--cream-soft);
+  border-radius: var(--r-card);
+  padding: var(--s-16) var(--s-24) var(--s-16) var(--s-28);
+  border: 1px solid var(--cream-border);
+  box-shadow: var(--shadow-1);
+  margin: var(--s-16) 0;
+}
+.mlp-notice::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: var(--r-card) 0 0 var(--r-card);
+  background: var(--text-3);
+}
+.mlp-notice.ok::before { background: var(--ok); }
+.mlp-notice.warn::before { background: var(--warn); }
+.mlp-notice.stop::before { background: var(--stop); }
+.mlp-notice.info::before { background: var(--brand-blue); }
+.mlp-notice .what { font-size: var(--fs-callout); font-weight: 600; color: var(--text); display: flex; gap: var(--s-8); align-items: center; }
+.mlp-notice.ok .what .mi { color: var(--ok); }
+.mlp-notice.warn .what .mi { color: var(--warn); }
+.mlp-notice.stop .what .mi { color: var(--stop); }
+.mlp-notice.info .what .mi { color: var(--brand-blue); }
+.mlp-notice .rest { font-size: var(--fs-ctl); line-height: 1.66; color: var(--text-2); margin-top: var(--s-6); }
+
+/* ---------- 分步条（居中对称） ---------- */
+.mlp-stepper {
+  display: flex;
+  justify-content: center;
+  gap: var(--s-10);
+  align-items: center;
+  margin: var(--s-8) auto var(--s-24);
+  flex-wrap: wrap;
+}
+.mlp-step { display: inline-flex; align-items: center; gap: var(--s-8); font-size: var(--fs-ctl); color: var(--text-2); }
+.mlp-step .dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--cream-border);
+  background: var(--grad-card);
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.mlp-step.done .dot { background: var(--cream-deep); border-color: var(--cream-border); color: var(--text); }
+.mlp-step.done .dot .mi { font-size: var(--fs-icon-sm); color: var(--brand-blue); vertical-align: 0; }
+.mlp-step.now .dot { background: var(--grad-primary); border-color: var(--sunset-deep); color: var(--on-accent); box-shadow: var(--shadow-btn); }
+.mlp-step.now { color: var(--text); font-weight: 600; }
+.mlp-step-sep { width: 28px; height: 1.5px; background: var(--cream-border); border-radius: var(--r-pill); }
+
+/* ---------- 数据医生清单 ---------- */
+.mlp-doctor { list-style: none; padding: 0; margin: 0; }
+.mlp-doctor li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: var(--s-14);
+  padding: var(--s-14) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.mlp-doctor li:last-child { border-bottom: 0; }
+.mlp-doctor .mi.stop { color: var(--stop); }
+.mlp-doctor .mi.warn { color: var(--warn); }
+.mlp-doctor .mi.info { color: var(--brand-blue); }
+.mlp-doctor .q { font-size: var(--fs-callout); color: var(--text); font-weight: 500; line-height: 1.6; }
+.mlp-doctor .a { font-size: var(--fs-ctl); color: var(--text-2); line-height: 1.64; margin-top: 2px; }
+.mlp-doctor .loc { font-size: var(--fs-caption); color: var(--text-2); font-family: var(--font-mono); margin-top: var(--s-4); }
+.mlp-allgood { display: flex; gap: var(--s-12); align-items: center; font-size: var(--fs-card-title); font-weight: 600; color: var(--text); }
+.mlp-allgood .mi { color: var(--ok); font-size: var(--fs-title2); }
+
+/* ---------- 指标数字与滚动数字（Mistral 衬线统计展示 + 暖奶油卡片） ---------- */
+.mlp-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--s-14); margin: var(--s-16) 0; }
+.mlp-metric {
+  background: var(--cream-soft);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-sm);
+  padding: var(--s-16) var(--s-16);
+  text-align: center;
+  transition: border-color var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast);
+}
+.mlp-metric:hover {
+  background: var(--cream);
+  border-color: var(--brand-blue);
+}
+.mlp-metric .v {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-family: var(--font-display);
+  font-size: var(--fs-num);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: 0;
+  color: var(--text);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  white-space: nowrap;
+}
+.mlp-metric .v > span:not(.u):not(.mlp-odo) { display: inline-block; line-height: 1.15; }
+.mlp-metric .u { font-family: var(--font-text); font-size: var(--fs-unit); font-weight: 500; line-height: 1.15; color: var(--text-2); margin-left: var(--s-4); }
+.mlp-metric .k { font-size: var(--fs-sub); color: var(--text-2); margin-top: var(--s-6); line-height: 1.48; }
+.mlp-odo { display: inline-block; height: 1.15em; line-height: 1.15; overflow: clip; vertical-align: baseline; }
+.mlp-odo > span { display: flex; flex-direction: column; transform: translateY(calc(var(--d) * -10%)); }
+.mlp-odo > span > i { display: block; font-style: normal; height: 1.15em; line-height: 1.15em; }
+.mlp-reveal .mlp-odo > span { animation: mlp-odo 600ms var(--ease-slow) 150ms both; }
+
+/* 紧凑横向 4 格状态总览带（CAE 队列/图库/雷达/同步桥通用） */
+.mlp-kpi-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: var(--s-14);
+  margin: var(--s-12) 0 var(--s-20);
+}
+.mlp-kpi-cell {
+  background: var(--cream-soft);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-card);
+  padding: var(--s-16) var(--s-20);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  transition: border-color var(--motion-fast) var(--ease-fast), transform var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.mlp-kpi-cell:hover {
+  border-color: var(--brand-blue);
+  box-shadow: var(--shadow-1);
+  transform: translateY(-1px);
+}
+.mlp-kpi-cell .kl {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.mlp-kpi-cell .kv {
+  font-family: var(--font-display);
+  font-size: var(--fs-page);
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.22;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+.mlp-kpi-cell .ks {
+  font-size: var(--fs-caption);
+  color: var(--brand-blue-text);
+  font-weight: 500;
+}
+
+/* ---------- 结论卡（第 5.3 节：Mistral 纯白主卡 + 暖奶油核心陈述带） ---------- */
+.mlp-conc {
+  position: relative;
+  background: var(--grad-card);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  border: 1px solid var(--cream-border);
+  padding: var(--s-28) var(--s-32);
+  overflow: hidden;
+  margin-bottom: var(--s-20);
+}
+.mlp-conc.warn, .mlp-conc.stop { padding-top: var(--s-32); }
+.mlp-conc .bar { position: absolute; left: 0; right: 0; top: 0; height: 6px; }
+.mlp-conc.warn .bar { background: var(--warn); }
+.mlp-conc.stop .bar { background: var(--stop); }
+.mlp-conc .alert { display: flex; gap: var(--s-8); align-items: flex-start; font-size: var(--fs-callout); font-weight: 600; color: var(--text); margin: 0 0 var(--s-16); }
+.mlp-conc.warn .alert .mi { color: var(--warn); }
+.mlp-conc.stop .alert .mi { color: var(--stop); }
+.mlp-conc .head { display: flex; flex-wrap: wrap; gap: var(--s-16); align-items: center; justify-content: space-between; }
+.mlp-conc .claim {
+  font-size: var(--fs-claim);
+  font-weight: 500;
+  line-height: 1.74;
+  color: var(--text);
+  margin: var(--s-16) 0 0;
+  max-width: 100%;
+  background: var(--grad-cream);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-sm);
+  padding: var(--s-16) var(--s-24);
+}
+.mlp-conc .why { margin-top: var(--s-20); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-16); }
+.mlp-conc .why > div {
+  background: var(--cream-soft);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: var(--s-20) var(--s-24);
+}
+.mlp-conc .why h4 { font-size: var(--fs-ctl); font-weight: 600; color: var(--text); margin: 0 0 var(--s-10); text-transform: none; }
+.mlp-conc .why p, .mlp-conc .why li { font-size: var(--fs-sub); line-height: 1.7; color: var(--text-2); margin: 0 0 var(--s-8); }
+.mlp-conc .why p:last-child, .mlp-conc .why li:last-child { margin-bottom: 0; }
+.mlp-conc .why ul { padding-left: var(--s-16); margin: 0; }
+.mlp-reveal .l1 { animation: mlp-rise var(--motion-slow) var(--ease-slow) both; }
+.mlp-reveal .l2 { animation: mlp-rise var(--motion-slow) var(--ease-slow) 150ms both; }
+.mlp-reveal .l3 { animation: mlp-rise var(--motion-slow) var(--ease-slow) 300ms both; }
+
+/* ---------- 术语双栏卡片网格与模型选择结构化视图 ---------- */
+.mlp-glossary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-16); margin: var(--s-16) 0; }
+.mlp-gloss-item {
+  background: var(--grad-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  padding: var(--s-20) var(--s-24);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast);
+}
+.mlp-gloss-item:hover { transform: translateY(-2px); background: var(--cream-soft); border-color: var(--cream-border); box-shadow: var(--shadow-2); }
+.mlp-gloss-item .gt { font-size: var(--fs-callout); font-weight: 600; color: var(--text); margin: 0 0 var(--s-8); display: flex; align-items: center; gap: var(--s-8); }
+.mlp-gloss-item .gt::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--grad-brand); display: inline-block; }
+.mlp-gloss-item .gd { font-size: var(--fs-sub); line-height: 1.7; color: var(--text-2); margin: 0; }
+.mlp-sel-lead {
+  background: var(--grad-cream);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-card);
+  padding: var(--s-20) var(--s-24);
+  box-shadow: var(--shadow-1);
+  font-size: var(--fs-callout);
+  line-height: 1.74;
+  color: var(--text);
+}
+.mlp-sel-sub { font-size: var(--fs-sub); font-weight: 600; color: var(--text-2); margin: var(--s-20) 0 var(--s-10); }
+.mlp-sel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-14); }
+.mlp-sel-item {
+  background: var(--grad-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: var(--s-14) var(--s-20);
+  box-shadow: var(--shadow-1);
+}
+.mlp-sel-item .sm { font-size: var(--fs-ctl); font-weight: 600; color: var(--text); margin: 0 0 var(--s-4); }
+.mlp-sel-item .sr { font-size: var(--fs-caption); line-height: 1.64; color: var(--text-2); margin: 0; }
+
+/* ---------- 五阶段颗粒喷涂演化流程条与三粒径铺展卡片 ---------- */
+.mlp-evo-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-14); margin: var(--s-20) 0 var(--s-24); }
+.mlp-evo-step {
+  background: var(--grad-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  padding: var(--s-20) var(--s-14);
+  text-align: center;
+  box-shadow: var(--shadow-1);
+  transition: transform var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast);
+}
+.mlp-evo-step:hover { transform: translateY(-2px); background: var(--cream-soft); border-color: var(--cream-border); box-shadow: var(--shadow-2); }
+.mlp-evo-step .mi {
+  color: var(--brand-blue);
+  margin-bottom: var(--s-10);
+  padding: var(--s-10);
+  border-radius: var(--r-sm);
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+}
+.mlp-evo-step .et { font-size: var(--fs-sub); font-weight: 600; color: var(--text); margin: 0 0 var(--s-6); }
+.mlp-evo-step .ev { font-size: var(--fs-callout); font-weight: 600; color: var(--brand-blue-text); margin: 0 0 var(--s-6); font-variant-numeric: tabular-nums; }
+.mlp-evo-step .ed { font-size: var(--fs-caption); color: var(--text-2); margin: 0; line-height: 1.55; }
+
+.mlp-splat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-20); margin: var(--s-16) 0 var(--s-28); }
+.mlp-splat-card {
+  background: var(--grad-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  padding: var(--s-24);
+  box-shadow: var(--shadow-1);
+  text-align: center;
+  transition: transform var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast);
+}
+.mlp-splat-card:hover { transform: translateY(-2px); border-color: var(--cream-border); box-shadow: var(--shadow-2); }
+.mlp-splat-card .sh { font-size: var(--fs-callout); font-weight: 600; color: var(--text); margin: 0 0 var(--s-10); }
+.mlp-splat-card .skpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-10); margin-top: var(--s-16); text-align: center; }
+.mlp-splat-card .skpi {
+  background: var(--cream-soft);
+  border-radius: var(--r-sm);
+  padding: var(--s-10) var(--s-8);
+  border: 1px solid var(--hairline);
+}
+.mlp-splat-card .skpi b { display: block; font-size: var(--fs-ctl); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+.mlp-splat-card .skpi span { font-size: var(--fs-caption); color: var(--text-2); }
+
+/* ---------- 时间线（S1–S8 / CAE 4 阶段） ---------- */
+.mlp-timeline { list-style: none; margin: 0; padding: 0; }
+.mlp-timeline li { display: grid; grid-template-columns: 28px 1fr; gap: var(--s-14); padding: var(--s-10) 0; color: var(--text-2); font-size: var(--fs-callout); }
+.mlp-timeline li .mi { color: var(--text-3); }
+.mlp-timeline li.done { color: var(--text); } .mlp-timeline li.done .mi { color: var(--ok); }
+.mlp-timeline li.now { color: var(--text); font-weight: 600; } .mlp-timeline li.now .mi { color: var(--brand-blue); }
+.mlp-timeline .say { display: block; font-weight: 400; font-size: var(--fs-sub); color: var(--text-2); margin-top: var(--s-4); }
+
+/* ---------- 骨架屏与空状态 ---------- */
+.mlp-skel { display: grid; gap: var(--s-12); }
+.mlp-skel i { display: block; height: 16px; border-radius: var(--r-sm); background: var(--skeleton); animation: mlp-pulse 1.6s ease-in-out infinite; }
+.mlp-skel i.w60 { width: 60%; } .mlp-skel i.w80 { width: 80%; } .mlp-skel i.big { height: 48px; width: 40%; }
+.mlp-empty {
+  text-align: center;
+  padding: var(--s-48) var(--s-24) var(--s-28);
+  background: var(--cream-soft);
+  border: 1px dashed var(--cream-border);
+  border-radius: var(--r-lg);
+  margin: var(--s-12) 0 var(--s-20);
+}
+.mlp-empty svg { width: 148px; height: auto; color: var(--brand-blue); opacity: .78; }
+.mlp-empty .msg { font-size: var(--fs-callout); line-height: 1.7; color: var(--text-2); margin: var(--s-16) auto var(--s-20); max-width: var(--text-max); }
+
+/* ---------- 预测：范围刻度与适用域圆点 ---------- */
+.mlp-range {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--hairline);
+  margin: calc(-1 * var(--s-6)) var(--s-4) var(--s-10);
+}
+.mlp-range .cov { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); background: var(--grad-brand); opacity: .45; }
+.mlp-range-note { font-size: var(--fs-caption); color: var(--text-2); margin-bottom: var(--s-14); }
+.mlp-range-note.out { color: var(--text); font-weight: 600; }
+.mlp-range-note.out .mi { color: var(--warn); font-size: var(--fs-icon-sm); }
+[data-testid="stColumn"]:has(> div > [class*="st-key-sheet_pred"]), [data-testid="stColumn"]:has(.st-key-sheet_pred) { align-self: stretch; }
+.st-key-sheet_pred { position: sticky; top: var(--s-96); z-index: 2; }
+.mlp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--s-8); vertical-align: middle; }
+.mlp-dot.ok { background: var(--ok); } .mlp-dot.warn { background: var(--warn); } .mlp-dot.stop { background: var(--stop); }
+
+/* ---------- 列表 + 右侧详情抽屉 ---------- */
+[class*="st-key-drawer_"] {
+  background: var(--grad-cream);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-2);
+  border: 1px solid var(--cream-border);
+  padding: var(--s-24);
+  animation: mlp-slide var(--motion-base) var(--ease-base) both;
+}
+
+/* 工况卡使用同一行高且底部按钮对齐；预检指标根据卡片实际宽度排成 2 列或 1 列。 */
+[data-testid="stColumn"]:has(> div > [data-testid="stLayoutWrapper"] > :is(.st-key-sheet_cae_wb_card_active, [class*="st-key-sheet_cae_wb_card_idle_"], .st-key-sheet_cae_wb_prof_active, .st-key-sheet_cae_wb_prof_reserved, .st-key-sheet_cae_wb_cad_cfd, .st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_form, .st-key-sheet_cae_wb_dapjet_preview)) {
+  align-self: stretch;
+}
+[data-testid="stLayoutWrapper"]:has(> :is(.st-key-sheet_cae_wb_card_active, [class*="st-key-sheet_cae_wb_card_idle_"], .st-key-sheet_cae_wb_prof_active, .st-key-sheet_cae_wb_prof_reserved, .st-key-sheet_cae_wb_cad_cfd, .st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_form, .st-key-sheet_cae_wb_dapjet_preview)) {
+  flex: 1 1 auto;
+}
+:is(.st-key-sheet_cae_wb_card_active, [class*="st-key-sheet_cae_wb_card_idle_"], .st-key-sheet_cae_wb_prof_active, .st-key-sheet_cae_wb_prof_reserved, .st-key-sheet_cae_wb_cad_cfd, .st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_form, .st-key-sheet_cae_wb_dapjet_preview) {
+  height: 100%;
+  min-width: 0;
+  margin-bottom: 0;
+}
+:is(.st-key-sheet_cae_wb_card_active, [class*="st-key-sheet_cae_wb_card_idle_"]) {
+  display: flex;
+  flex-direction: column;
+}
+:is(.st-key-sheet_cae_wb_card_active, [class*="st-key-sheet_cae_wb_card_idle_"]) > :last-child {
+  margin-top: auto;
+}
+:is(.st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_preview) .mlp-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-12);
+  margin: var(--s-10) 0;
+}
+.st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_preview { container-type: inline-size; }
+@container (max-width: 23rem) {
+  :is(.st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_preview) .mlp-metrics { grid-template-columns: minmax(0, 1fr); }
+}
+.mlp-metric { min-width: 0; }
+.mlp-metric .v { white-space: normal; overflow-wrap: anywhere; }
+.mlp-metric .u { display: inline-block; }
+.stApp [data-testid="stCheckbox"] [data-testid="stWidgetLabel"] { margin: 0; min-width: 0; }
+.stApp [data-testid="stCheckbox"] [data-testid="stWidgetLabel"] div,
+.stApp [data-testid="stCheckbox"] [data-testid="stWidgetLabel"] p,
+.st-key-actionbar .stMarkdownEllipsis,
+.st-key-actionbar .stMarkdownEllipsis p {
+  display: block;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  overflow-wrap: anywhere;
+}
+.st-key-actionbar button { height: auto; }
+.mlp-page-head .mlp-lead { text-wrap: balance; }
+
+/* ---------- 窄屏自适应 ---------- */
+@media (max-width: 900px) {
+  .st-key-topbar, .st-key-actionbar { position: static; }
+  .stApp .st-key-topbar .st-key-nav:has(button:nth-child(5)) [role="radiogroup"] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stApp .st-key-topbar :is(.st-key-nav,.st-key-cae_nav_seg) [data-testid="stButtonGroup"] { border-radius: var(--r-sm); }
+}
+@media (max-width: 780px) {
+  .stApp .st-key-topbar .st-key-cae_nav_seg [role="radiogroup"] {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stApp .st-key-topbar .st-key-cae_nav_seg button:last-child { grid-column: 1 / -1; }
+  :is(.st-key-sheet_cae_wb_card_active, [class*="st-key-sheet_cae_wb_card_idle_"], .st-key-sheet_cae_wb_prof_active, .st-key-sheet_cae_wb_prof_reserved, .st-key-sheet_cae_wb_cad_cfd, .st-key-sheet_cae_wb_preview, .st-key-sheet_cae_wb_dapjet_form, .st-key-sheet_cae_wb_dapjet_preview) { height: auto; }
+}
+@media (max-width: 600px) {
+  .st-key-topbar { padding: var(--s-10); }
+  .st-key-toolbar_controls > .st-key-wb_switcher { order: 1; width: 100%; }
+  .st-key-toolbar_controls > [data-testid="stElementContainer"]:has(.mlp-brand) { margin-inline-end: auto; }
+  .stApp .st-key-topbar .st-key-wb_switcher [data-testid="stButtonGroup"] { margin: 0; }
+  .stApp .st-key-topbar .st-key-nav button { padding-inline: var(--s-2) !important; }
+  .stApp [class*="st-key-sheet_"] { padding: var(--s-16); }
+}
+@media (max-width: 900px) {
+  [data-testid="stMainBlockContainer"], .block-container { padding: var(--s-16) var(--s-20) var(--s-80); margin: var(--s-12) var(--s-10) var(--s-24); border-radius: var(--r-lg); }
+  .mlp-grid3, .mlp-glossary, .mlp-sel-grid, .mlp-evo-flow, .mlp-splat-grid, .mlp-kpi-bar { grid-template-columns: 1fr; }
+  .mlp-conc .why { grid-template-columns: 1fr; }
+  .mlp-display { font-size: var(--fs-page); }
+}
+
+/* ---------- 动效（只动 transform 与 opacity） ---------- */
+@keyframes mlp-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes mlp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mlp-drop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes mlp-wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes mlp-band { from { opacity: 0; transform: scaleY(.2); } to { opacity: 1; transform: none; } }
+@keyframes mlp-pop { from { opacity: 0; transform: translateY(6px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes mlp-odo { from { transform: translateY(0); } }
+@keyframes mlp-slide { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+@keyframes mlp-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.mlp-in { animation: mlp-rise var(--motion-slow) var(--ease-slow) both; }
+.stApp button kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mlp-grid3 > :nth-child(1) { animation: mlp-rise var(--motion-slow) var(--ease-slow) 0ms both; }
+.mlp-grid3 > :nth-child(2) { animation: mlp-rise var(--motion-slow) var(--ease-slow) 50ms both; }
+.mlp-grid3 > :nth-child(3) { animation: mlp-rise var(--motion-slow) var(--ease-slow) 100ms both; }
+.mlp-static, .mlp-static * { animation: none !important; }
+.mlp-static .mlp-hero-svg .pt, .mlp-static .mlp-hero-svg .band, .mlp-static .mlp-hero-svg .badge { opacity: 1; }
+.mlp-static .mlp-hero-svg .wipe { transform: none; }
+
+/* 减少动效：所有位移动画改为纯淡入、时长减半；悬停与按下位移全部取消（第 2.4 节） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-name: mlp-fade !important; animation-duration: 125ms !important; animation-delay: 0ms !important; transition-property: opacity, background, border-color, filter, box-shadow !important; }
+  .mlp-static, .mlp-static * { animation: none !important; }
+  .mlp-odo > span, .mlp-reveal .mlp-odo > span { animation: none !important; }
+  .mlp-hero-svg .wipe { animation: none !important; transform: none; }
+  .mlp-card--click:hover, .mlp-feature:hover, .mlp-row:hover, .mlp-gloss-item:hover, .mlp-evo-step:hover, .mlp-splat-card:hover, .mlp-kpi-cell:hover,
+  .stApp button:hover, .stApp button:active, [data-testid="stFileUploaderDropzone"]:hover { transform: none !important; }
+  .mlp-skel i { animation: none !important; }
+}

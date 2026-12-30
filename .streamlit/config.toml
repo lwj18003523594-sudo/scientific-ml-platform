@@ -1,0 +1,53 @@
+# V4.3 曦光极光 Aurora Dusk 主题（与 src/ui/theme/tokens.py 同源，tests/ui/test_ui_spec.py 核对）。
+# 浅色 / 深色跟随系统；页面内的组件样式由 src/ui/theme/ 注入。
+# 需要从项目根目录启动才会生效：launch_platform.py 与 02_启动平台_Windows.bat 都已 cd 到根目录。
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[browser]
+gatherUsageStats = false
+
+# V3.1：关闭源码文件监视。改了源码请重启平台。
+[server]
+fileWatcherType = "none"
+runOnSave = false
+
+[theme]
+font = "'MLP Times', 'Times New Roman', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+headingFont = "'MLP Times', 'Times New Roman', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif"
+codeFont = "'MLP Times', 'Times New Roman', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', serif"
+baseFontSize = 15
+baseRadius = "12px"
+buttonRadius = "8px"
+showWidgetBorder = true
+linkUnderline = false
+
+[theme.light]
+primaryColor = "#E85A22"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F8FE"
+textColor = "#1D1D1F"
+linkColor = "#0F5AAE"
+borderColor = "#C6DAEE"
+dataframeBorderColor = "#E1EAF4"
+dataframeHeaderBackgroundColor = "#EEF6FD"
+greenColor = "#1F8A4C"
+orangeColor = "#E85A22"
+redColor = "#C4291C"
+blueColor = "#1F74D1"
+
+[theme.dark]
+primaryColor = "#F07A3E"
+backgroundColor = "#0B1830"
+secondaryBackgroundColor = "#0F2038"
+textColor = "#F5F5F7"
+linkColor = "#86C4F7"
+borderColor = "#243B5C"
+dataframeBorderColor = "#1A2E4A"
+dataframeHeaderBackgroundColor = "#0F2038"
+greenColor = "#34C759"
+orangeColor = "#F07A3E"
+redColor = "#FF453A"
+blueColor = "#5AAEF2"

@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "如果在论文中使用了本平台，请按以下信息引用。"
+title: "科研平台（Research Platform）"
+version: 4.2.0
+date-released: 2026-11-28
+license: Apache-2.0
+type: software
+authors:
+  - name: "平台课题组（作者信息待填写）"

@@ -1,0 +1,19 @@
+# 通用模板：无层级、无物理约束（规范第 12 节末段）。
+# 可选 bounds：给出列的物理合理上下界后，数据医生会做同样的上下界检查（第 3.7 节）。
+schema_version: 1
+domain_id: generic
+version: 3.0.0
+description: 通用表格数据（任何学科）
+v21_mode: null
+includes: {}
+hierarchy:
+  batch_key: null          # 自动识别 batch_id / 批次 / lot 等；没有时回退「相同输入条件分组」并警告
+  experiment_key: null
+  sample_key: null
+  replicate_key: null
+schema_additions:
+  measurement_sigma_suffix: _std
+bounds: {}
+units: {}
+dag: []
+must_record: []

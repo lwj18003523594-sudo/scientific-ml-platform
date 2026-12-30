@@ -1,0 +1,16 @@
+# 同一物理变量跨图、跨运行使用同一颜色（规范第 11.1 节）。Okabe–Ito 色盲安全色板。
+schema_version: 1
+okabe_ito: ["#000000", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"]
+variables:
+  particle_temperature_C: "#D55E00"
+  particle_velocity_m_s: "#0072B2"
+  porosity_pct: "#009E73"
+  jet_temperature_K: "#E69F00"
+  arc_voltage_V: "#CC79A7"
+  bond_strength_MPa: "#56B4E9"
+roles:
+  observed: "#000000"
+  prediction: "#0072B2"
+  interval: "#56B4E9"
+  baseline: "#999999"
+  champion: "#D55E00"

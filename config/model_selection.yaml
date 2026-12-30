@@ -1,0 +1,30 @@
+# ============================================================
+# V1.10（T4）模型对照规则 —— config/model_selection.yaml
+# ============================================================
+# 铁律：本文件在运行对照**之前**固定；对照运行期间与运行后不得修改。
+# 满足规则的候选也只是「推荐」，切换正式模型必须经研究者确认。
+version: "1.0"
+
+rule:
+  # 基准候选（必须包含在候选列表中）
+  baseline: "C0"
+  # 推荐条件（全部满足才推荐某候选替换 C0）：
+  recommend_if:
+    # 对全部主目标的 RMSE 都优于基线（严格小于）
+    all_targets_rmse_better: true
+    # 且优势（基线 RMSE − 候选 RMSE）大于该目标折间（或文献间）标准差
+    margin_exceeds_fold_std: true
+    # 且物理关拦截率不高于基线
+    interception_not_worse: true
+    # 且单调规律违反条数不多于基线
+    monotone_violations_not_more: true
+  # 满足条件的候选多个时，取 RMSE 平均优势最大者
+  tie_breaker: "mean_rmse_margin_desc"
+
+candidates:
+  # 默认对照的候选集合（学习器预设名，见 config/learners.yaml）
+  default: ["C0", "C1", "C2", "C3", "C4"]
+
+limits:
+  # 预估总耗时超过该值（分钟）时必须先报告等研究者决定
+  max_estimated_minutes: 30

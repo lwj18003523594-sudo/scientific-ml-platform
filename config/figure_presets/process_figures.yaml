@@ -1,0 +1,38 @@
+# V3.2 两段式出图 · 01_过程图的阈值与绘图参数（只影响出图，不影响流水线、选模协议与 R1–R8 门）
+# 改这里的取值不会生成新的政策版本；结果包的 JSON 元数据会记录本文件的 sha256。
+schema_version: 1
+
+# 交叉验证表现图
+loocv_max_n: 30                  # 样品数 ≤ 30 视为小数据：按 LOOCV 口径出图（每折 1 个样品时画逐样品误差）
+
+# 学习曲线：只有数据量足够时才画（训练集还要再切成若干档）
+learning_curve_min_n: 60         # 样品数下限；5 折时最小一档约 0.2 × 0.8 × 60 ≈ 10 个样品
+learning_curve_min_groups: 10    # 独立批次数下限
+learning_curve_fractions: [0.2, 0.4, 0.6, 0.8, 1.0]
+
+# 验证曲线（超参数 → 折外误差）
+validation_curve_min_n: 10
+
+# 损失曲线：最多取多少个迭代点（迭代次数更多时等间隔抽取，首尾必取）
+loss_max_points: 100
+
+# 树形图
+tree_max_depth_draw: 3           # 画到第几层；更深的子树折叠成「…」并标样品数
+
+# 特征重要性 / SHAP
+top_k_features: 10
+shap_max_samples: 500            # 超过时按运行主种子派生的种子抽样
+waterfall_sample: median         # 瀑布图解释的样品：median = 预测值最接近全部预测中位数的训练样品
+waterfall_top_k: 8
+
+# 部分依赖图（PDP）
+pdp_top_k: 2
+pdp_grid: 30
+pdp_ice_lines: 30
+
+# 高斯过程置信带
+gp_band_z: 1.959963984540054     # 95% 双侧正态分位数
+gp_grid: 100
+
+# 预测场 / 等值线图（02_结果图）
+field_grid: 60

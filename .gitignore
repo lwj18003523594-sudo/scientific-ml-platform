@@ -1,0 +1,124 @@
+# ============================================================
+# 双阳极等离子喷涂智能工艺设计平台 .gitignore（V1.5 主版本）
+# 原则：源码 / 配置 / 模板 / Demo 数据 / 测试入库；
+#       运行产物与本机环境一律不入库（可由源码+数据重新生成）。
+# ============================================================
+
+# ---- Python 虚拟环境（Windows 与 macOS 各自本地创建，绝不上传）----
+.venv/
+venv/
+env/
+.venv*/
+/runtime/
+/ui.local.yaml
+/*.app/
+
+# ---- Python 缓存 ----
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- pip 缓存 ----
+.pip-cache/
+pip-cache/
+*.egg-info/
+
+# ---- Streamlit 缓存与本地密钥 ----
+.streamlit/cache/
+.streamlit/secrets.toml
+
+# ---- 操作系统临时文件 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.temp
+~$*
+*.swp
+*~
+
+# ---- 临时日志 ----
+outputs/logs/
+*.log
+
+# ---- 临时 ZIP 产物（论文图表包等运行时压缩文件）----
+*.zip
+
+# ---- 运行产物：图表 / 报告 / 快照（不入库，可重新生成）----
+# 注意：outputs 用 /* 而非 /，以便为跨机器回归基线开例外
+# V1.9.1（B8 批准）：回归基线升级为 v191（快照模型 v20260927_090207）；
+# 旧 v132 基线经 git mv 归档至 outputs/archive/（已跟踪，gitignore 不影响）
+outputs/*
+!outputs/v191_baseline_predictions.json
+
+# ---- 运行产物：快速分析 Run 目录 ----
+runs/
+
+# ---- 本机源码更新前的程序文件备份 ----
+backups/
+
+# ---- V1.9 retention.py 归档目录（请纳入外部备份介质，不入库）----
+archive/
+
+# ---- 模型产物（训练生成，体积大且随测试变化；由源码+数据可复现）----
+# V1.8 起入库例外：当前部署模型 + 校准因子 + 域文件（共 ~10MB，供直接复用/复现）；
+# models/history（过程版本快照，372MB）仍不入库。
+models/*
+!models/latest_chain.joblib
+!models/latest_manifest.json
+!models/training_domain.json
+!models/calibration.json
+
+# ---- 运行产物：L1-L4 验证结果例外（json+md 共 ~550KB，核心验证证据）----
+!outputs/calibration/
+!outputs/validation/
+!outputs/benchmark/
+!outputs/physics/
+!outputs/architecture/
+!outputs/reports/核心价值验证报告.md
+
+# ---- 用户上传的真实 / 文献数据（科研数据不进版本库；Demo 与模板除外）----
+data/user/
+# V2.0 通用工作区项目（使用者自己的数据与模型，不入库）
+data/general/
+data/dual_anode/real/
+data/dual_anode/literature/
+data/conventional_aps/
+data/cascade/
+data/literature_test/
+
+# ---- macOS XGBoost OpenMP 补丁（各机器自行安装，不入库）----
+libomp.dylib
+libomp*.dylib
+
+# ---- WorkBuddy 会话 / 记忆数据（本机 AI 助手内部数据）----
+.workbuddy/
+
+# ---- IDE ----
+.idea/
+.vscode/
+
+# ---- V1.10 T2：本机备份目标配置（含个人路径，不入库）----
+config/backup.local.yaml
+
+# ---- V3 AUTOPILOT 工作区（不入库）----
+_work/
+.venv/
+
+
+# ---- V3 用户目录与运行产物（规范第 2 节：不入 git）----
+# 锚定到仓库根（默认工作区）：不加前导 / 时 ledger/ 会误伤源码目录 src/core/ledger/（2026-11-20 发现其改动未入库）
+/ledger/
+/inbox/
+/keys/
+/weights/
+/data/datasets/
+/plugin_archive/
+.pytest_cache/
+
+# ---- 2026-11-20 迁入旧版 V2.1 文件夹后（真实 / 文献数据与旧版存档不入 git，CLAUDE.md）----
+/data/literature/
+

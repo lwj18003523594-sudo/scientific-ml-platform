@@ -70,6 +70,30 @@ class LoadedModel:
     def __init__(self, path, workspace=None):
         self.manifest, self.objs = load_package(path, workspace)
         self.path = path
+        self.workspace = workspace
+        if workspace and str(self.manifest.get("grade") or "").strip().upper().startswith("D") and self.manifest.get("run_id"):
+            try:
+                import json
+                from pathlib import Path
+                from .ledger import Ledger
+                ws_p = Path(workspace)
+                run_id = str(self.manifest["run_id"])
+                led_p = ws_p / "ledger" / "ledger.sqlite"
+                res_p = ws_p / "runs" / run_id / "results.json"
+                if led_p.is_file() and res_p.is_file():
+                    led = Ledger(led_p)
+                    try:
+                        ov = [o["gate"] for o in led.overrides(run_id) if o.get("target") == self.manifest.get("target")]
+                    finally:
+                        led.close()
+                    if ov:
+                        r_target = (json.loads(res_p.read_text(encoding="utf-8")) or {}).get(self.manifest.get("target"))
+                        if isinstance(r_target, dict):
+                            eff_g = GT.effective_grade(r_target, ov)
+                            if eff_g.get("label"):
+                                self.manifest = {**self.manifest, "grade": eff_g["label"]}
+            except Exception:  # noqa: BLE001
+                pass
         meta = self.objs.get("cvplus_meta")
         self.cvplus = None
         if meta is not None and self.objs.get("cvplus_fold_models"):
@@ -87,8 +111,13 @@ class LoadedModel:
         return self.manifest["target"]
 
     def _target_bounds(self) -> tuple[float | None, float | None]:
-        lo_b, hi_b = _hard_target_bounds().get(self.target, (None, None))
+        lo_b, hi_b = (None, None)
+        if self.manifest.get("domain_guard_id") or self.manifest.get("domain","").removesuffix("-thermal-spray") in (
+                "dapjet","aps","cascade","dual_anode","conventional_aps","literature"):
+            lo_b, hi_b = _hard_target_bounds().get(self.target, (None, None))
         mb = self.manifest.get("target_hard_bounds")
+        if isinstance(mb,(list,tuple)) and len(mb)==2:
+            mb = dict(zip(("min","max"),mb))
         if isinstance(mb, dict):
             mlo = float(mb["min"]) if mb.get("min") is not None else None
             mhi = float(mb["max"]) if mb.get("max") is not None else None
@@ -96,17 +125,30 @@ class LoadedModel:
                 lo_b = mlo if lo_b is None else max(lo_b, mlo)
             if mhi is not None:
                 hi_b = mhi if hi_b is None else min(hi_b, mhi)
+        if (lo_b is not None and hi_b is not None and lo_b>hi_b) or any(
+                x is not None and not np.isfinite(x) for x in (lo_b,hi_b)):
+            raise ValueError("预测上下界冲突或非有限值，请核对模型包和本地配置。")
         return lo_b, hi_b
+
+    def _prediction_guard(self):
+        if not hasattr(self,"_cached_guard"):
+            from .domain_config import load_domain
+            key=self.manifest.get("domain","").removesuffix("-thermal-spray")
+            self._cached_guard=None
+            if key in ("generic","dapjet","dual_anode","conventional_aps","cascade","aps","literature"):
+                self._cached_guard=load_domain(key).guard()
+            elif self.manifest.get("domain_guard_id"):
+                from ..physics_guard import load_guard
+                self._cached_guard=load_guard(self.manifest["domain_guard_id"])
+        return self._cached_guard
 
     def _X(self, frame: pd.DataFrame):
         fc = self.manifest["feature_contract"]
         mech_cols = list(fc.get("mechanistic_cols") or [])
         work = frame
-        if len(frame) and fc.get("mechanistic_priors") and mech_cols and any(
-            c not in frame.columns or frame[c].isna().any() for c in mech_cols
-        ):
+        if len(frame) and fc.get("mechanistic_priors") and mech_cols:
             from .spray_evolution import compute_mechanistic_priors
-            work, _ = compute_mechanistic_priors(frame)
+            work, _ = compute_mechanistic_priors(frame.drop(columns=mech_cols,errors="ignore"))
         return M.prepare_X(work.reindex(columns=fc["features"]), fc["numeric"], fc["categorical"])
 
     def predict(self, frame: pd.DataFrame, policy=None) -> dict:
@@ -125,7 +167,15 @@ class LoadedModel:
             r7 = GT.r7_predict([], policy)
             return {"table": out, "r7": r7.to_dict(), "demo": bool(self.manifest.get("is_demo")),
                     "stores_training_data": bool(self.manifest.get("stores_training_data"))}
+        if not frame.columns.is_unique:
+            raise ValueError("预测表包含重名列。")
+        frame = frame.replace([np.inf,-np.inf], np.nan)
         X = self._X(frame)
+        # Fail closed per row. Do not treat a column of median fills as a measured condition.
+        miss = X.isna() | X.astype("string").apply(lambda c:c.str.strip().eq("")).fillna(True)
+        for c in self.manifest["feature_contract"]["numeric"]:
+            miss[c] |= ~np.isfinite(pd.to_numeric(X[c], errors="coerce"))
+        invalid = miss.any(axis=1).to_numpy(bool)
         final = self.objs.get("final") if "final" in self.objs else self.objs["estimator"]
         phys_notes = np.full(len(frame), "", dtype=object)
         phys_status = np.full(len(frame), "物理边界内", dtype=object)
@@ -134,37 +184,29 @@ class LoadedModel:
             raw_pred = np.asarray(final.predict(X), float)
             pred = raw_pred.copy()
             lo_b, hi_b = self._target_bounds()
-            # 用 CV+ 残差标准差估计目标自然量级，区分边界微幅数值越界（投影）与严重模型失效（标记告警）
-            scale = 1.0
-            if self.cvplus is not None and len(self.cvplus.residuals) >= 3:
-                s = float(np.nanstd(self.cvplus.residuals))
-                if np.isfinite(s) and s > 0:
-                    scale = s
-            elif lo_b is not None and hi_b is not None:
-                scale = max(1e-6, (hi_b - lo_b) * 0.15)
-
-            if lo_b is not None or hi_b is not None:
-                for idx_i in range(len(pred)):
-                    v = pred[idx_i]
-                    if not np.isfinite(v):
-                        continue
-                    over = 0.0
-                    clamped = v
-                    if lo_b is not None and v < lo_b:
-                        over = lo_b - v
-                        clamped = lo_b
-                    elif hi_b is not None and v > hi_b:
-                        over = v - hi_b
-                        clamped = hi_b
-                    if over > 0.0:
-                        pred[idx_i] = clamped
-                        if over <= 0.5 * scale + 1e-6:
-                            phys_status[idx_i] = "已投影回物理边界"
-                            phys_notes[idx_i] = f"原预测 {v:.4g} 微幅越出物理定义域，已投影至 {clamped:g}"
-                        else:
-                            phys_status[idx_i] = "越出物理硬边界"
-                            phys_notes[idx_i] = f"原预测 {v:.4g} 明显越出物理定义域（已截断至 {clamped:g}，该工况模型已失效）"
-
+            # Apply the same configured hard bounds, identities and relationships as the data doctor.
+            guard=self._prediction_guard()
+            if guard is not None:
+                from ..physics_guard.engine import ROW_STATUS_ZH
+                sigma=self.manifest.get("target_train_std")
+                guard.scales={self.target:float(sigma)} if sigma and np.isfinite(sigma) and sigma>0 else {}
+                context=frame.reset_index(drop=True).copy()
+                # Ignore any other measured outcomes in a prediction upload.
+                known=set(X.columns) | {c.var for c in guard.constraints if c.layer=="input" and c.kind=="bound"}
+                context=context[[c for c in context if c in known]]
+                context[self.target]=raw_pred
+                guarded,status,notes,_,_=guard.guard_frame(context,source="model")
+                pred=guarded[self.target].to_numpy(float,copy=True)
+                phys_status=status.map(ROW_STATUS_ZH).to_numpy(object)
+                phys_status[status.eq("REJECTED").to_numpy()]="越出物理硬边界"
+                phys_notes=notes.reindex(context.index).fillna("").to_numpy(object)
+            reject=~np.isfinite(pred)
+            if lo_b is not None:
+                reject |= pred<lo_b
+            if hi_b is not None:
+                reject |= pred>hi_b
+            phys_status[reject]="越出物理硬边界"
+            phys_notes[reject & (phys_notes=="")]="预测值无效或越出模型物理范围，已暂停展示。"
             out["prediction"] = pred
             if self.cvplus is not None:
                 lo, hi, _ = self.cvplus.interval(X)
@@ -177,11 +219,25 @@ class LoadedModel:
                 if hi_b is not None:
                     lo = np.minimum(lo, hi_b)
                     hi = np.minimum(hi, hi_b)
+                bad_interval=~np.isfinite(lo) | ~np.isfinite(hi) | (lo>hi)
+                lo[bad_interval]=np.nan
+                hi[bad_interval]=np.nan
                 out["lower"], out["upper"] = lo, hi
         else:
+            guard=self._prediction_guard()
+            if guard is not None:
+                from ..physics_guard.engine import ROW_STATUS_ZH
+                context=frame.reset_index(drop=True)
+                names=set(X.columns) | {c.var for c in guard.constraints if c.layer=="input" and c.kind=="bound"}
+                _,status,notes,_,_=guard.guard_frame(context[[c for c in frame if c in names]],source="model")
+                phys_status=status.map(ROW_STATUS_ZH).to_numpy(object)
+                phys_status[status.eq("REJECTED").to_numpy()]="越出物理硬边界"
+                phys_notes=notes.reindex(context.index).fillna("").to_numpy(object)
             P = M.predict_proba_full(final, X, len(self.manifest["classes"]))
             out["prediction"] = [self.manifest["classes"][i] for i in P.argmax(1)]
             out["probability"] = P.max(1)
+            invalid |= ~np.isfinite(P).all(axis=1) | (P<0).any(axis=1) | (P>1).any(axis=1)
+            invalid |= ~np.isclose(P.sum(axis=1),1.,atol=1.e-5)
             out["probability_label"] = "模型概率（未校准）"
 
         dom = self.objs["domain"].assess(X)
@@ -194,12 +250,23 @@ class LoadedModel:
             f"{b}；{p}" if (b and p) else (b or p)
             for b, p in zip(base_note, phys_notes)
         ]
+        out.loc[invalid,"domain"] = "缺失输入"
+        out.loc[invalid,"physics_status"] = "无法校验"
+        out.loc[invalid,"note"] = ["缺失或无效 " + "、".join(miss.columns[bad].tolist())
+                                   for bad in miss.to_numpy(bool)[invalid]]
         r7 = GT.r7_predict(out["domain"].tolist(), policy)
         if r7.level == GT.RELEASE:
             # 一批待预测样品 100% 外推：需理由放行 —— 新手 / 全自动模式下不展示数值
             out["shown"] = False
         else:
             out["shown"] = True
+        out.loc[invalid | out["domain"].eq("外推").to_numpy() | (phys_status=="越出物理硬边界"),"shown"] = False
+        if self.manifest["task"]=="regression":
+            out.loc[~np.isfinite(out.prediction),"shown"] = False
+        if str(self.manifest.get("grade") or "").strip().upper().startswith("D"):
+            out["shown"] = False
+            out["note"] = out["note"].map(lambda msg: "D 级模型暂停预测" + ("，" + msg if msg else ""))
+        out.loc[~out["shown"],[c for c in ("prediction","probability","lower","upper") if c in out]] = np.nan
         return {"table": out, "r7": r7.to_dict(), "demo": bool(self.manifest.get("is_demo")),
                 "stores_training_data": bool(self.manifest.get("stores_training_data"))}
 

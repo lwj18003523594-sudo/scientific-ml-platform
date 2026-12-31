@@ -36,15 +36,31 @@ def test_b4_package_tamper_unsigned_version_and_ok(base_run, tmp_path):
     pkg = Path(res["results"]["y"]["package"]["path"])
     from src.core.predict import LoadedModel
     lm = LoadedModel(pkg, ws)
-    p1 = lm.predict(df.head(5))["table"]["prediction"].to_numpy()
-    # 新进程加载后预测一致
-    code = (f"import sys; sys.path.insert(0, r'{ROOT}'); import pandas as pd; "
+    first = df.head(5)
+    table = lm.predict(first)["table"]
+    denied = str(lm.manifest.get("grade") or "").startswith("D")
+    if denied:
+        assert not table["shown"].any()
+        assert table.filter(items=["prediction", "lower", "upper"]).isna().all().all()
+    else:
+        assert table["shown"].all() and np.isfinite(table["prediction"]).all()
+    # Check both exact numerical round-trip of the fitted estimator and the public mask.
+    p1 = lm.objs["final"].predict(lm._X(first))
+    assert len(p1) == 5 and np.isfinite(p1).all()
+    code = (f"import sys, json; sys.path.insert(0, r'{ROOT}'); "
             f"from src.core.predict import LoadedModel; from tests import synth; "
             f"lm = LoadedModel(r'{pkg}', r'{ws}'); "
-            f"print(list(lm.predict(synth.linear(n=40, groups=40).head(5))['table']['prediction']))")
+            f"batch = synth.linear(n=40, groups=40).head(5); "
+            f"table = lm.predict(batch)['table']; "
+            f"print(json.dumps([lm.objs['final'].predict(lm._X(batch)).tolist(), "
+            f"table['shown'].tolist(),table['prediction'].isna().tolist(), "
+            f"table.loc[table['shown'], 'prediction'].tolist()], allow_nan=False))")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
-    assert np.allclose(json.loads(out.stdout.strip().splitlines()[-1]), p1, rtol=0, atol=0)
+    values, visible, hidden, public = json.loads(out.stdout.strip().splitlines()[-1])
+    assert np.allclose(values, p1, rtol=0, atol=0)
+    assert visible == table["shown"].tolist() and hidden == table["prediction"].isna().tolist()
+    assert public == table.loc[table["shown"], "prediction"].tolist()
     # 篡改一个字节
     bad = tmp_path / "bad.mlpkg"
     data = bytearray(pkg.read_bytes())

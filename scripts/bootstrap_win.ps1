@@ -12,7 +12,7 @@ if ((Test-Path $PyExe) -and (Test-Path $ReadyFlag)) {
 }
 
 Write-Host "============================================================"
-Write-Host "  科研机器学习平台 V4.2.0 · Windows 首次自动配置环境"
+Write-Host "  科研机器学习平台 V4.2.1 · Windows 首次自动配置环境"
 Write-Host "  （内置免安装 uv 引擎，无需预装 Python，约 1-3 分钟）"
 Write-Host "============================================================"
 

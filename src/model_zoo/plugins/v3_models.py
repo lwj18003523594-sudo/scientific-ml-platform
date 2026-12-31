@@ -59,9 +59,10 @@ def ard_std(est, X):
 class PLS1(RegressorMixin, BaseEstimator):
     """单目标 PLS：成分数按 3 折内层交叉验证在 1..min(5, p) 中选（有界、确定性）。"""
 
-    def __init__(self, max_components: int = 5, n_components: int | None = None):
+    def __init__(self, max_components: int = 5, n_components: int | None = None, random_state: int = 42):
         self.max_components = max_components
         self.n_components = n_components
+        self.random_state = random_state
 
     def fit(self, X, y):
         X = np.asarray(X, float)
@@ -73,9 +74,10 @@ class PLS1(RegressorMixin, BaseEstimator):
         else:
             from sklearn.model_selection import KFold
             best, k = np.inf, 1
+            kf = KFold(3, shuffle=True, random_state=self.random_state)
             for c in range(1, kmax + 1):
                 err = 0.0
-                for tr, va in KFold(3, shuffle=False).split(X):
+                for tr, va in kf.split(X):
                     m = PLSRegression(n_components=min(c, len(tr) - 1, p)).fit(X[tr], y[tr])
                     err += float(np.sum((m.predict(X[va]).ravel() - y[va]) ** 2))
                 if err < best - 1e-12:
@@ -90,7 +92,7 @@ class PLS1(RegressorMixin, BaseEstimator):
 
 
 def pls_reg(seed=42, *, params=None):
-    return PLS1(**(params or {}))
+    return PLS1(**_kw(dict(random_state=seed), params))
 
 
 register(ModelSpec("enet", "弹性网络", "线性", enet_reg, enet_clf, scale=True, en_name="ElasticNet",
@@ -206,10 +208,12 @@ class SVRYRegressor(RegressorMixin, BaseEstimator):
     本插件在折内对 y 标准化后再拟合（并还原预测值），同时保持内置 SVR 逐位兼容 V2.1。
     """
 
-    def __init__(self, C: float | None = None, epsilon: float | None = None, gamma: str | float | None = None):
+    def __init__(self, C: float | None = None, epsilon: float | None = None, gamma: str | float | None = None,
+                 random_state: int = 42):
         self.C = C
         self.epsilon = epsilon
         self.gamma = gamma
+        self.random_state = random_state
 
     def fit(self, X, y, sample_weight=None):
         from sklearn.model_selection import KFold
@@ -229,7 +233,7 @@ class SVRYRegressor(RegressorMixin, BaseEstimator):
         elif len(y) < 12:
             self.best_params_ = dict(C=3.0, epsilon=0.05, gamma="scale")
         else:
-            splits = list(KFold(min(3, len(y)), shuffle=False).split(X))
+            splits = list(KFold(min(3, len(y)), shuffle=True, random_state=self.random_state).split(X))
             best_loss, best_kw = np.inf, dict(C=3.0, epsilon=0.05, gamma="scale")
             for C in (0.5, 2.0, 10.0, 30.0):
                 for eps in (0.02, 0.1):
@@ -264,7 +268,7 @@ class SVRYRegressor(RegressorMixin, BaseEstimator):
 
 
 def svr_y_reg(seed=42, *, params=None):
-    return SVRYRegressor(**(params or {}))
+    return SVRYRegressor(**_kw(dict(random_state=seed), params))
 
 
 register(ModelSpec("svr_y", "自适应核回归 SVR+", "核方法", svr_y_reg, None, scale=True, en_name="SVR (scaled-y)",

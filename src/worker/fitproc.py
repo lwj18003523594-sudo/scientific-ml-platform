@@ -108,6 +108,17 @@ def _mem_fraction(pid) -> float | None:
                 k32.CloseHandle(hp)
         except Exception:  # noqa: BLE001
             return None
+    elif sys.platform == "darwin":
+        try:
+            import subprocess
+            tot_out = subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], text=True, timeout=1.5).strip()
+            rss_out = subprocess.check_output(["/bin/ps", "-o", "rss=", "-p", str(int(pid))], text=True, timeout=1.5).strip()
+            tot_bytes = float(tot_out)
+            rss_bytes = float(rss_out) * 1024.0
+            if tot_bytes > 0 and rss_bytes >= 0:
+                return rss_bytes / tot_bytes
+        except Exception:  # noqa: BLE001
+            return None
     return None
 
 

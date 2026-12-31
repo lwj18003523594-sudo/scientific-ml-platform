@@ -39,7 +39,9 @@ SIGMA_SB = 5.670374419e-8   # Stefan-Boltzmann 常数 W/(m^2·K^4)
 R_GAS = 8.314462618         # 通用气体常数 J/(mol·K)
 P_ATM = 101325.0            # 标准大气压 Pa
 KELVIN = 273.15
-MODEL_VERSION = "L0L1-Consv-FVM14-v3.5.0"
+from .dual_stage import balance as stage_balance, FIELDS as STAGE_FIELDS
+
+MODEL_VERSION = "APS-4.2.1-energy"
 
 MECHANISTIC_PRIOR_COLS: tuple[str, ...] = (
     "sim_specific_enthalpy_MJ_kg",
@@ -224,10 +226,10 @@ POWDER_LIBRARY: dict[str, PowderSpec] = {
         liquid_density_ratio=0.92, transition_temp_C=220.0, youngs_modulus_GPa=210.0, cte_1e6_K=5.2, sphericity=0.95,
     ),
     "Fe08C_PTWA": PowderSpec(
-        "Fe08C_PTWA", "高碳耐磨钢丝/粉（08Mn2Si / Fe-0.8C）", "金属与结构合金", "Fe-0.8C-1.4Mn",
+        "Fe08C_PTWA", "高碳钢丝/粉（Fe-0.8C-1.4Mn 等效）", "金属与结构合金", "Fe-0.8C-1.4Mn",
         7820.0, 1480.0, 2860.0, 510.0, 32.0, 2.72e5, 6.1e6, 0.056, 0.0060, 1.78, 0.46,
         16.0, 32.0, 54.0, 790.0, True,
-        "发动机气缸孔等离子转移弧送丝喷涂（PTWA）主力钢丝；微氧化生成的 FeO 固态润滑膜赋予缸孔低摩擦高耐磨性能。",
+        "按 Fe-0.8C-1.4Mn 等效。须核对材质单的碳锰含量，不能按 08Mn2Si 名称直接匹配。",
         liquid_density_ratio=0.90, transition_temp_C=175.0, youngs_modulus_GPa=175.0, cte_1e6_K=12.2, sphericity=0.96,
     ),
     "SS316L": PowderSpec(
@@ -255,7 +257,7 @@ POWDER_LIBRARY: dict[str, PowderSpec] = {
         "WC12Co", "碳化钨-12钴金属陶瓷（WC-12Co）", "金属陶瓷", "WC-12wt.%Co",
         14300.0, 1495.0, 2050.0, 295.0, 45.0, 5.80e4, 5.5e6, 0.165, 0.340, 1.45, 0.60,
         15.0, 30.0, 48.0, 680.0, False,
-        "抗磨蚀金属陶瓷；1495 °C 为 12wt.% Co 粘结相共晶熔化温度（硬质 WC 晶粒保持固态，浓相悬浊黏度高，扁平比约 1.5–2.5），严控不超过 2050 °C 防剧烈脱碳。",
+        "抗磨蚀金属陶瓷；1495 °C 仅作纯 Co 参考。未解析共晶、溶解和脱碳，2050 °C 是损失模型的假设值。",
         liquid_density_ratio=0.97, transition_temp_C=180.0, youngs_modulus_GPa=260.0, cte_1e6_K=6.2, sphericity=0.93,
     ),
     "Cr3C2_25NiCr": PowderSpec(
@@ -268,7 +270,7 @@ POWDER_LIBRARY: dict[str, PowderSpec] = {
 }
 
 POWDER_ALIASES: dict[str, str] = {
-    "8ysz": "8YSZ", "ysz": "8YSZ", "zro2-8y2o3": "8YSZ", "zro2_8y2o3": "8YSZ",
+    "8ysz": "8YSZ", "zro2-8wt.y2o3": "8YSZ", "zro2-8wty2o3": "8YSZ",
     "al2o3": "Al2O3", "al2o3_alo101": "Al2O3", "alo101": "Al2O3", "alumina": "Al2O3", "氧化铝": "Al2O3",
     "at13": "AT13", "al2o3-13tio2": "AT13", "al2o3_13tio2": "AT13",
     "at40": "AT40", "al2o3-40tio2": "AT40", "al2o3_40tio2": "AT40",
@@ -278,11 +280,11 @@ POWDER_ALIASES: dict[str, str] = {
     "nicraly": "NiCrAlY", "amdry962": "NiCrAlY",
     "conicraly": "CoNiCrAlY", "amdry995": "CoNiCrAlY",
     "ni5al": "Ni5Al", "ni-5al": "Ni5Al",
-    "ni20cr": "Ni20Cr", "ni-20cr": "Ni20Cr", "nicr": "Ni20Cr",
+    "ni20cr": "Ni20Cr", "ni-20cr": "Ni20Cr",
     "inconel718": "Inconel718", "in718": "Inconel718",
     "mo": "Mo", "molybdenum": "Mo", "纯钼": "Mo",
-    "fe08c": "Fe08C_PTWA", "fe08c_ptwa": "Fe08C_PTWA", "08mn2si": "Fe08C_PTWA",
-    "316l": "SS316L", "ss316l": "SS316L", "不锈钢": "SS316L",
+    "fe-0.8c-1.4mn": "Fe08C_PTWA", "fe08c_ptwa": "Fe08C_PTWA",
+    "316l": "SS316L", "ss316l": "SS316L",
     "ti6al4v": "Ti6Al4V", "tc4": "Ti6Al4V", "ti-6al-4v": "Ti6Al4V",
     "cuniin": "CuNiIn", "cu-ni-in": "CuNiIn",
     "wc-12co": "WC12Co", "wc12co": "WC12Co", "wc_12co": "WC12Co",
@@ -347,10 +349,14 @@ FEEDING_MODES: dict[str, dict] = {
     },
 }
 
+from .spray_catalog import ELEMENTS, extend_materials, extend_guns
+extend_materials(POWDER_LIBRARY, POWDER_ALIASES)
+extend_guns(TORCH_PRESETS)
+
 INTERNAL_STATE_LABELS: dict[str, str] = {
     "S0": "S0 固态对流升温",
     "S1": "S1 表层熔化·前沿内推",
-    "S2": "S2 热滞后·固芯吸热回退",
+    "S2": "S2 固芯外退或停滞",
     "S3": "S3 完全熔化·过热液滴",
     "S4": "S4 尾焰外壳再凝固",
     "S5": "S5 双前沿(固芯+液环+固壳)",
@@ -363,23 +369,16 @@ def match_powder(raw_name) -> PowderSpec | None:
     if raw_name is None or (isinstance(raw_name, float) and math.isnan(raw_name)):
         return None
     s = str(raw_name).strip()
+    for symbol, spec in ELEMENTS.items():
+        if s.lower() == symbol.lower() or s == "纯" + spec[1]:
+            return POWDER_LIBRARY[symbol]
     if s in POWDER_LIBRARY:
         return POWDER_LIBRARY[s]
     low = s.lower().replace(" ", "").replace("%", "")
     key = POWDER_ALIASES.get(s.lower()) or POWDER_ALIASES.get(low)
     if key:
         return POWDER_LIBRARY[key]
-    seps = ("_", "-", "/", "(", "[", "·", ".")
-    for alias, target in sorted(POWDER_ALIASES.items(), key=lambda kv: len(kv[0]), reverse=True):
-        if not low.startswith(alias):
-            continue
-        rest = low[len(alias):]
-        if not rest or rest[0] in seps:
-            if alias in ("al2o3", "cr2o3", "tio2", "nicr") and any(
-                tok in rest for tok in ("tio2", "cr3c2", "wc", "zro2", "al2o3", "bsi")
-            ):
-                continue
-            return POWDER_LIBRARY[target]
+    # A composition suffix can change phase, mass basis or binder. Require a registered full name.
     return None
 
 
@@ -531,6 +530,7 @@ def estimate_arc_voltage(
     f_n2 = n2_slpm / tot
     f_he = he_slpm / tot
     base = 35.0 + 108.0 * f_h2 + 48.0 * f_n2 + 20.0 * f_he
+    torch_key = TORCH_PRESETS.get(torch_key, {}).get("proxy",torch_key)
     if torch_key in ("TriplexPro", "DAPJet"):
         base += 20.0
     elif torch_key in ("9MB", "PTWA_Gun"):
@@ -565,10 +565,11 @@ def compute_wire_atomization(
     d50_um = round(d50_um, 1)
     d90_um = round(min(135.0, d50_um * 1.68), 1)
 
-    mass_feed_g_min = (0.25 * math.pi * (d_w_m ** 2) * max(0.2, float(wire_feed_m_min)) * powder.density_kg_m3) * 1000.0
+    mass_feed_g_min = (0.25 * math.pi * (d_w_m ** 2) * float(wire_feed_m_min) * powder.density_kg_m3) * 1000.0
     return {
         "We_gas": round(float(We_g), 1),
         "We_crit": round(float(We_crit), 2),
+        "below_breakup_estimate": bool(We_g < We_crit),
         "Oh_liquid": round(float(Oh_l), 4),
         "d10_um": d10_um,
         "d50_um": d50_um,
@@ -744,18 +745,30 @@ def _solve_nozzle_exit_profile(
     T_wall_K: float = 950.0,
     n_u: float = 3.8,
     n_T: float = 4.6,
+    chamber_pressure_atm: float | None = None,
 ) -> dict:
     """由质量流量与净入弧功率双积分守恒约束唯一求解喷口剖面 (T_c0, u_c0) [A]+[C]（Spec §3.3）。
 
     u(r) = u_c0 * [1 - (r/R)^n_u],   T(r) = T_w + (T_c0 - T_w) * [1 - (r/R)^n_T]
-    利用 η*P_el / m_dot_g = ∫ ρ*û*Δh*r dr / ∫ ρ*û*r dr 消去 u_c0，二分法精确求根 T_c0 后一步回代 u_c0。
+    当拉瓦尔喷管（nozzle_profile=='laval'）显式提供弧室滞止压比 chamber_pressure_atm (>1.05 atm) 时，
+    计入扩张段厚冷边界层内的可压缩射流核心束缩（(1 - ξ²)^m_u），在严格保持 1 atm 出口截面质量与总能量闭合的同时求解超声速加速。
     """
     R = 0.5 * d_noz_m
     xi = np.linspace(0.015, 0.985, 32)
     r_arr = xi * R
     dr = (R / len(xi))
-    u_hat = 1.0 - (xi ** n_u)
-    t_hat = 1.0 - (xi ** n_T)
+    laval_p = (
+        float(chamber_pressure_atm)
+        if (nozzle_profile == "laval" and chamber_pressure_atm is not None and float(chamber_pressure_atm) > 1.05)
+        else None
+    )
+    if laval_p is not None:
+        m_u = float(np.clip(0.85 + 1.45 * math.log(laval_p), 0.95, 3.60))
+        u_hat = np.power(np.clip(1.0 - (xi ** 2.0), 0.0, 1.0), m_u)
+        t_hat = np.power(np.clip(1.0 - (xi ** 2.2), 0.0, 1.0), max(0.85, 0.72 * m_u))
+    else:
+        u_hat = 1.0 - (xi ** n_u)
+        t_hat = 1.0 - (xi ** n_T)
     h_bar_target = P_net_W / max(m_dot_g, 1e-6)
     lte_tab = _get_lte_table(f_h2, f_n2, f_he)
     rho_row = lte_tab["rho"][-1]
@@ -770,7 +783,9 @@ def _solve_nozzle_exit_profile(
         mass_int = float(np.sum(m_vec))
         enth_int = float(np.sum(m_vec * h_vec))
         mom_hat_int = float(np.sum(rho_vec * (u_hat ** 2) * w_vec))
-        return mass_int, enth_int / max(mass_int, 1e-12), mom_hat_int
+        u0 = m_dot_g / max(mass_int, 1e-12)
+        kinetic = .5*u0*u0*float(np.sum(m_vec*u_hat**2))
+        return mass_int, (enth_int+kinetic)/max(mass_int,1e-12), mom_hat_int
 
     lo_T, hi_T = 3200.0, 24800.0
     for _ in range(28):
@@ -784,14 +799,13 @@ def _solve_nozzle_exit_profile(
     T_c0 = 0.5 * (lo_T + hi_T)
     mass_int, h_flux_achieved, mom_hat_int = eval_flux_integrals(T_c0)
     u_c0 = m_dot_g / max(mass_int, 1e-9)
-    if nozzle_profile == "laval":
-        u_c0 *= 1.18
-    elif nozzle_profile == "supersonic_shroud":
-        u_c0 *= 1.12
-    u_c0 = float(np.clip(u_c0, 180.0, 2350.0))
+    # 未求压比与喉部状态时，不能在积分闭合后再人为加速。越出关联式范围时让筛查提示。
+    u_c0 = float(u_c0)
 
     rho_c0, _, _, h_c0, _, _, _, a_c0 = _plasma_gas_properties_full(T_c0, 1.0, f_h2, f_n2, f_he)
-    T_mass_avg_K = _invert_enthalpy_to_temp(h_bar_target, 1.0, f_h2, f_n2, f_he)
+    m_weights = np.interp(T_wall_K + (T_c0-T_wall_K)*t_hat,_T_GRID,rho_row)*u_hat*r_arr
+    h_static = h_flux_achieved - .5*u_c0**2*float(np.average(u_hat**2,weights=m_weights))
+    T_mass_avg_K = _invert_enthalpy_to_temp(h_static, 1.0, f_h2, f_n2, f_he)
     Ma_0 = u_c0 / max(a_c0, 100.0)
     # 截面动量有效平均密度 ρ_eff,0
     A_noz = math.pi * (R ** 2)
@@ -803,13 +817,17 @@ def _solve_nozzle_exit_profile(
         "T_mass_avg_K": float(T_mass_avg_K),
         "u_c0_m_s": float(u_c0),
         "h_c0_J_kg": float(h_c0),
-        "h_bar0_J_kg": float(h_bar_target),
+        "h_bar0_J_kg": float(h_static),
+        "stagnation_h_J_kg": float(h_bar_target),
         "h_flux_rel_err": abs(h_flux_achieved - h_bar_target) / max(h_bar_target, 1.0),
         "Ma_0": float(Ma_0),
         "a_c0_m_s": float(a_c0),
         "rho_c0_kg_m3": float(rho_c0),
         "rho_eff0_kg_m3": float(rho_eff_0),
         "momentum_flux_N": float(momentum_flux_N),
+        "u_hat": u_hat,
+        "t_hat": t_hat,
+        "laval_pressure_atm": laval_p,
     }
 
 
@@ -1175,7 +1193,7 @@ def _classify_internal_state(
 ) -> tuple[str, float, float, float]:
     """根据球内液相分数径向分布、表面净热流与 Stefan 界面推进速度判定内部状态 S0–S6（Spec §19.4, S-4）。
 
-    返回：(state_code, fm_vol, core_r_ratio, crust_thickness_ratio)
+    返回：(state_code, fm_mass, core_r_ratio, crust_thickness_ratio)
     注：v_front_um_ms < 0 表示熔化前沿向球心内推（熔化增加），> 0 表示前沿向外回退（内部再凝固）。
     """
     fm_mass = float(np.sum(vol_fracs * fl_shells))
@@ -1191,37 +1209,55 @@ def _classify_internal_state(
         return state_base or "S3", 1.0, 0.0, 0.0
 
     # 检测球心未熔固态核半径 r_core / R 与表面再凝固硬壳厚度 δ_crust / R
-    # 从中心向外扫描固芯边界（f_l < 0.5）
+    max_fl = float(np.max(fl_shells))
+    argmax_fl = int(np.argmax(fl_shells))
+    # 判断是否处于尾焰由外向内再凝固模态（外表面低于熔点且外层液相显著低于内部液相峰值）
+    outer_freezing = (
+        T_surf_K < Tm_K - 1.5
+        and float(fl_shells[-1]) < 0.5
+        and max_fl > float(fl_shells[-1]) + 0.02
+        and argmax_fl < len(fl_shells) - 1
+    )
+    thr_phase = 0.5 if max_fl >= 0.5 else max(0.01, 0.5 * max_fl)
+
+    # 从中心向外扫描未熔固芯边界（仅当中心液相低于相变分界 thr_phase 时才存在未熔固芯）
     core_idx = -1
     for j in range(len(fl_shells)):
-        if fl_shells[j] < 0.5:
+        if fl_shells[j] < (thr_phase if outer_freezing else 0.5):
             core_idx = j
         else:
             break
     if core_idx < 0:
         core_r = 0.0
     elif core_idx >= len(fl_shells) - 1:
-        core_r = float((1.0 - fm_mass) ** (1.0 / 3.0))
+        core_r = 0.0 if outer_freezing else float((1.0 - fm_mass) ** (1.0 / 3.0))
     else:
-        # 在壳层线性插值 f_l = 0.5 等值面
+        thr_use = thr_phase if outer_freezing else 0.5
         f0, f1 = float(fl_shells[core_idx]), float(fl_shells[core_idx + 1])
         r0 = 0.5 * float(xi_faces[core_idx] + xi_faces[core_idx + 1])
         r1 = 0.5 * float(xi_faces[core_idx + 1] + xi_faces[core_idx + 2])
-        frac = (0.5 - f0) / max(1e-4, f1 - f0)
+        frac = (thr_use - f0) / max(1e-4, f1 - f0)
         core_r = float(np.clip(r0 + frac * (r1 - r0), 0.0, 1.0))
 
-    # 从外表面向内检测尾焰再凝固外壳（T_surf < Tm 且外层 f_l < 0.5 而内部存在 f_l >= 0.5）
+    # 从外表面向内检测尾焰再凝固外壳（取消 0.5 硬上限截断，仅受 1 - core_r 几何闭合约束；消除终凝糊状区内外翻转）
     crust_thick = 0.0
-    has_inner_liquid = bool(np.max(fl_shells) >= 0.5)
-    if T_surf_K < Tm_K - 1.5 and has_inner_liquid and fl_shells[-1] < 0.5:
+    if outer_freezing:
         crust_idx = len(fl_shells)
         for j in range(len(fl_shells) - 1, -1, -1):
-            if fl_shells[j] < 0.5:
+            if fl_shells[j] < thr_phase:
                 crust_idx = j
             else:
                 break
-        r_crust_in = float(xi_faces[crust_idx])
-        crust_thick = float(np.clip(1.0 - r_crust_in, 0.0, 0.5))
+        if 0 < crust_idx < len(fl_shells):
+            f_in = float(fl_shells[crust_idx - 1])
+            f_out = float(fl_shells[crust_idx])
+            r_in = 0.5 * float(xi_faces[crust_idx - 1] + xi_faces[crust_idx])
+            r_out = 0.5 * float(xi_faces[crust_idx] + xi_faces[crust_idx + 1])
+            frac_c = (f_in - thr_phase) / max(1e-4, f_in - f_out)
+            r_crust_in = float(np.clip(r_in + frac_c * (r_out - r_in), core_r + 0.005, 1.0))
+        else:
+            r_crust_in = float(xi_faces[min(max(crust_idx, 0), len(xi_faces) - 1)])
+        crust_thick = float(np.clip(1.0 - r_crust_in, 0.0, max(0.0, 0.995 - core_r)))
 
     if state_base == "S6":
         return "S6", fm_mass, core_r, crust_thick
@@ -1233,7 +1269,7 @@ def _classify_internal_state(
         # 表面仍在受热（Tg > Ts），但固芯热汇更强使熔化前沿向外回退（Spec §19.4 S2, §22.5！）
         return "S2", fm_mass, core_r, 0.0
     if q_surf_W_m2 <= 0.0 and v_front_um_ms >= 0.0:
-        return ("S4" if T_surf_K < Tm_K - 2.0 else "S2"), fm_mass, core_r, crust_thick
+        return "S2", fm_mass, core_r, crust_thick
     return "S1", fm_mass, core_r, 0.0
 
 
@@ -1325,6 +1361,9 @@ def _integrate_single_particle(
     ug_arr = np.zeros(n)
     t_ms_arr = np.zeros(n)
     qsurf_MW_arr = np.zeros(n)
+    qnet_MW_arr = np.zeros(n)
+    evap_MW_arr = np.zeros(n)
+    chem_MW_arr = np.zeros(n)
     vfront_arr = np.zeros(n)
     state_codes: list[str] = ["S0"] * n
     # 供 7/8 球体三维切面直接读取的 8 点径向温度分布 T(r/R) (°C)
@@ -1333,7 +1372,8 @@ def _integrate_single_particle(
     oor_flags: set[str] = set()
 
     L_sub_m = float(spray_distance_mm) * 1e-3
-    prev_core_r = 0.0 if initial_molten else 1.0
+    prev_core_um = 0.0 if initial_molten else 0.5 * d_um
+    mass_trace = np.ones(n)
     is_metal_or_cermet = powder.category != "氧化物陶瓷"
     # Bourdin 判据 (Bi < 0.02, Spec §6.5 & §19.2 R1 & Milestone M3)：超高导热金属（如纯 Mo, k_p >= 85 W/(m·K)）
     # 颗粒内部热扩散时间 τ_diff = R^2/α < 10 μs << 驻留时间，自动切换 R1 集总焓守恒 + 准稳态抛物温差解析模型
@@ -1364,14 +1404,17 @@ def _integrate_single_particle(
             continue
 
         q_surf_last = 0.0
+        q_net_last = q_evap_last = q_chem_last = 0.
         v_front_last = 0.0
         T_s_cur = Tp_surf_C[max(0, i - 1)] + KELVIN if i > 0 else (init_T_C + KELVIN)
 
-        if i > 0 and z_grid_mm[i - 1] >= z0_mm:
-            dz_tot = (float(z_mm) - float(z_grid_mm[i - 1])) * 1e-3
-            z_cur = float(z_grid_mm[i - 1]) * 1e-3
-            # 全隐式焓法 + 精确指数动量积分下 2–3 子步即可严格满足 H10: Δt <= 0.1 * min(τ_p, τ_th)
-            n_sub = 2 if d_um >= 18.0 else 4
+        if i > 0 and z_mm > z0_mm:
+            # Integrate the partial injection cell too. The output grid is not a time step.
+            z_cur = max(float(z_grid_mm[i - 1]), z0_mm)*1.e-3
+            dz_tot = z_m - z_cur
+            # Tighten the rapidly varying slip region. A finer output grid can refine it further.
+            cap_mm = .067 if z_mm-z0_mm <= 9.0 else .26
+            n_sub = max(2 if d_um>=18. else 4, math.ceil(1.e3*dz_tot/cap_mm))
             dz = dz_tot / n_sub
 
             for _ in range(n_sub):
@@ -1384,8 +1427,9 @@ def _integrate_single_particle(
 
                 # 基体驻点边界层近壁流场修正（z 处于靶面前 δ_stag 内时轴向减速、径向外流，Spec §8.1）
                 delta_stag = min(0.008, 0.28 * r_hu)
-                if z_cur <= L_sub_m and (L_sub_m - z_cur) < delta_stag:
-                    s_wall = max(0.08, (L_sub_m - z_cur) / max(delta_stag, 1e-4))
+                z_mid = z_cur + .5*dz
+                if z_mid <= L_sub_m and (L_sub_m - z_mid) < delta_stag:
+                    s_wall = max(0.08, (L_sub_m - z_mid) / max(delta_stag, 1e-4))
                     alpha_stag = ugz / max(2.0 * r_hu, 0.012)
                     ugz_eff = ugz * (0.25 + 0.75 * s_wall)
                     ugy = alpha_stag * y_m * (1.0 - s_wall)
@@ -1433,17 +1477,22 @@ def _integrate_single_particle(
 
                 # 动量指数积分（无条件稳定且严格保持阻力方向 H7：v^{n+1} 不超局部气速）
                 tau_p = (rho_sol * (dp ** 2)) / max(1e-9, 18.0 * mu_f * (cd_eff * Re_f / 24.0))
-                dt = dz / max(vz, 4.0)
-                exp_drag = math.exp(-dt / max(tau_p, 1e-7))
-                vz_new = ugz_eff + (vz - ugz_eff) * exp_drag
-                vy_new = ugy + (vy - ugy) * exp_drag - 9.81 * dt  # 保留重力漂移项（Spec §5.1）
-                vz_mid = max(4.0, 0.5 * (vz + vz_new))
-                vy_mid = 0.5 * (vy + vy_new)
-                dt = dz / vz_mid
-                exp_drag = math.exp(-dt / max(tau_p, 1e-7))
-                vz = max(4.0, ugz_eff + (vz - ugz_eff) * exp_drag)
-                vy = ugy + (vy - ugy) * exp_drag - 9.81 * dt
-                y_m += vy_mid * dt
+                # Frozen gas velocity and drag relaxation over a substep. Integrate the
+                # exponential velocity analytically and solve the travelled distance.
+                tau = max(tau_p,1e-7)
+                gas_v = max(4.,ugz_eff)
+                dt = dz / max(vz,4.)
+                for _newton in range(7):
+                    w = -math.expm1(-dt/tau)
+                    ds = gas_v*dt + (vz-gas_v)*tau*w
+                    if abs(ds-dz) < 1.e-10*dz:
+                        break
+                    dt = max(1.e-14, dt - (ds-dz)/(vz + (gas_v-vz)*w))
+                w = -math.expm1(-dt/tau)
+                end_y = ugy - 9.81*tau
+                y_m += end_y*dt + (vy-end_y)*tau*w
+                vz += (gas_v-vz)*w
+                vy += (end_y-vy)*w
 
                 # 金属飞行氧化：Sherwood 氧扩散通量上限 π*d_p*Sh*ρ*D_O2*ln(1+B_O2) × 界面反应与内环流因子（Spec §6.8）
                 q_chem_W = 0.0
@@ -1511,6 +1560,9 @@ def _integrate_single_particle(
 
                 Ap_cur = math.pi * (dp ** 2)
                 q_surf_last = (Q_conv - Q_rad) / max(Ap_cur, 1e-12)
+                q_evap_last = Q_evap / max(Ap_cur, 1e-12)
+                q_chem_last = q_chem_W / max(Ap_cur, 1e-12)
+                q_net_last = q_surf_last + q_chem_last - q_evap_last
                 t_s += dt
                 z_cur += dz
 
@@ -1525,7 +1577,7 @@ def _integrate_single_particle(
         H_bulk = float(np.sum(vol_fracs * h_shells))
         Tp_b_K, fm_b_r1 = _enthalpy_to_state(H_bulk, powder, T_base_K)
         T_core_K = float(T_shells_K[0])
-        if i == 0 or z_grid_mm[i - 1] < z0_mm:
+        if i == 0 or z_mm <= z0_mm:
             T_s_cur = float(T_shells_K[-1])
 
         rho_inf, mu_inf, k_inf, _, _, Pr_inf, _, _ = _lookup_gas_props_fast(lte_tab, Tg, f_loc_s)
@@ -1550,19 +1602,17 @@ def _integrate_single_particle(
             T_shells_K = T_core_K + (T_s_cur - T_core_K) * (rc_norm ** 2)
         We_g_cur = rho_inf * (u_rel ** 2) * dp_cur / max(powder.surface_tension_N_m, 0.05)
 
-        if i > 0 and (t_s * 1e3 - t_ms_arr[i - 1]) > 1e-6:
-            # 初步估算前沿推进速度 v_i = d(r_core)/dt (μm/ms)
-            fl_mass_tmp = float(np.sum(vol_fracs * fl_shells))
-            rc_tmp = (1.0 - fl_mass_tmp) ** (1.0 / 3.0) if fl_mass_tmp < 0.999 else 0.0
-            dt_ms = t_s * 1e3 - t_ms_arr[i - 1]
-            v_front_last = ((rc_tmp - prev_core_r) * (Rp_cur * 1e6)) / dt_ms
-        else:
-            v_front_last = 0.0
-
+        # Use the same interpolated interface on both sides of the finite difference.
+        args = (fl_shells, T_shells_K, T_s_cur, Tm_K, Tb_K, q_net_last)
+        _, _, r_here, _ = _classify_internal_state(*args, 0., vol_fracs, xi_faces)
+        core_um = r_here * Rp_cur * 1e6
+        dt_ms = t_s * 1e3 - t_ms_arr[i - 1] if i else 0.
+        v_front_last = (core_um - prev_core_um) / dt_ms if dt_ms > 1e-6 else 0.
         st_code, fm_mass, core_r, crust_r = _classify_internal_state(
-            fl_shells, T_shells_K, T_s_cur, Tm_K, Tb_K, q_surf_last, v_front_last, vol_fracs, xi_faces
+            *args, v_front_last, vol_fracs, xi_faces
         )
-        prev_core_r = core_r
+        prev_core_um = core_um
+        mass_trace[i] = mp / mp0
         if fm_mass > 0.01:
             ever_melted = True
 
@@ -1593,6 +1643,9 @@ def _integrate_single_particle(
         We_g_arr[i] = We_g_cur
         t_ms_arr[i] = t_s * 1e3
         qsurf_MW_arr[i] = q_surf_last * 1e-6
+        qnet_MW_arr[i] = q_net_last * 1e-6
+        evap_MW_arr[i] = q_evap_last * 1e-6
+        chem_MW_arr[i] = q_chem_last * 1e-6
         vfront_arr[i] = v_front_last
         state_codes[i] = st_code
         Tr_prof_C[i, :] = T_shells_K[r_prof_idx] - KELVIN
@@ -1609,14 +1662,16 @@ def _integrate_single_particle(
     r_hu_sub = float(jet_tab["r_half_u"][idx_sub])
     alpha_sub = float(ug_arr[idx_sub]) / max(2.0 * r_hu_sub, 0.012)
     rho_sub, mu_sub, *_ = _plasma_gas_properties_full(Tg_C_arr[idx_sub] + KELVIN, 0.2, f_h2, f_n2, f_he)
-    dp_end = dp0 * ((mp / mp0) ** (1.0 / 3.0))
+    dp_end = dp0 * mass_trace[idx_sub] ** (1.0 / 3.0)
+    ever_melted = initial_molten or bool(np.max(fm_mass_arr[:idx_sub+1]) > 0.01)
     tau_p_sub = (rho_sol * (dp_end ** 2)) / max(18.0 * mu_sub, 1e-9)
     st_prod, hits_substrate = stagnation_impaction_parameter(tau_p_sub, alpha_sub)
 
     return {
         "d_um": float(d_um),
         "d_final_um": round(dp_end * 1e6, 2),
-        "mass_ratio": round(mp / mp0, 6),
+        "mass_ratio": round(float(mass_trace[idx_sub]), 6),
+        "diameter_um": d_um * np.cbrt(mass_trace),
         "ever_melted": ever_melted,
         "vp_m_s": vp_arr,
         "vz_m_s": vz_arr,
@@ -1641,6 +1696,9 @@ def _integrate_single_particle(
         "ug_m_s": ug_arr,
         "time_ms": t_ms_arr,
         "q_surf_MW_m2": qsurf_MW_arr,
+        "q_net_MW_m2": qnet_MW_arr,
+        "q_evap_MW_m2": evap_MW_arr,
+        "q_chem_MW_m2": chem_MW_arr,
         "v_front_um_ms": vfront_arr,
         "state_codes": state_codes,
         "energy_closure_rel_err": float(energy_rel_err),
@@ -1700,7 +1758,8 @@ def _impact_metrics(
     elif fm_vol >= 0.995:
         pre_impact_class = "完全熔化（过热）"
     elif fm_vol > 0.01:
-        pre_impact_class = "部分熔化（液壳+固芯）" if core_r > 0.03 else "部分熔化（含再凝固壳）"
+        pre_impact_class = ("部分熔化（含再凝固壳）" if crust_r > 0.015 else
+                            "部分熔化（液壳+固芯）" if core_r > 0.03 else "部分熔化（弥散固液区）")
     elif traj["ever_melted"]:
         pre_impact_class = "尾焰完全再凝固"
     else:
@@ -1792,15 +1851,24 @@ def _impact_metrics(
     xi_liq = D_splat_um / max(d_liq_um, 0.5) if fm_vol > 0.02 else 1.0
 
     # §20.5 凝固时间上下界区间（Neumann 导热控制 vs 界面接触热阻 R_c 控制，I-5）
-    lam_neu = _solve_neumann_lambda(Ste)
-    e_m = h_splat_um * 1e-6
-    t_sol_neumann_us = ((e_m ** 2) / max(4.0 * (lam_neu ** 2) * alpha_p, 1e-13)) * 1e6
-    t_sol_rc_us = (rho_sol * (powder.latent_heat_J_kg + powder.specific_heat_J_kgK * 0.35 * superheat) * e_m * R_c
-                   / max(40.0, powder.melting_temp_C - T_sub_C)) * 1e6
-    t_sol_lo_us = max(0.25, min(t_sol_neumann_us, t_sol_rc_us) * 0.65)
-    t_sol_hi_us = max(t_sol_lo_us + 0.5, (t_sol_neumann_us + t_sol_rc_us) * 1.15)
-    t_sol_us = float(np.clip(0.55 * t_sol_neumann_us + 0.45 * t_sol_rc_us, t_sol_lo_us, t_sol_hi_us))
-    cooling_rate_K_us = max(10.0, (max(Tp_C, powder.melting_temp_C) - T_sub_C) / max(t_sol_us, 0.3))
+    # 未熔固态颗粒（fm_vol <= 0.01）或未撞击基体颗粒不存在液相潜热释放，凝固时间严格记为 0
+    if fm_vol <= 0.01 or not traj["hits_substrate"]:
+        t_sol_lo_us = 0.0
+        t_sol_hi_us = 0.0
+        t_sol_us = 0.0
+        cooling_rate_K_us = 0.0
+    else:
+        lam_neu = _solve_neumann_lambda(Ste)
+        # 半熔薄液膜仅对实际液相有效层厚求解相变凝固时间，避免把未熔固芯直径误代入 Stefan 方程
+        e_liq_um = h_splat_um if (0.05 < fm_vol < 0.95 and core_r > 0.08) else max(0.35, h_splat_um * fm_vol)
+        e_m = e_liq_um * 1e-6
+        t_sol_neumann_us = ((e_m ** 2) / max(4.0 * (lam_neu ** 2) * alpha_p, 1e-13)) * 1e6
+        t_sol_rc_us = (rho_sol * (powder.latent_heat_J_kg + powder.specific_heat_J_kgK * 0.35 * superheat) * e_m * R_c
+                       / max(40.0, powder.melting_temp_C - T_sub_C)) * 1e6
+        t_sol_lo_us = max(0.15, min(t_sol_neumann_us, t_sol_rc_us) * 0.65)
+        t_sol_hi_us = max(t_sol_lo_us + 0.35, (t_sol_neumann_us + t_sol_rc_us) * 1.15)
+        t_sol_us = float(np.clip(0.55 * t_sol_neumann_us + 0.45 * t_sol_rc_us, t_sol_lo_us, t_sol_hi_us))
+        cooling_rate_K_us = max(10.0, (max(Tp_C, powder.melting_temp_C) - T_sub_C) / max(t_sol_us, 0.3))
 
     # §20.4 峰值撞击水锤压力与接触温度/冶金结合判据（§20.5, §20.8, I-8）
     c_sound_liq = math.sqrt(max(2e6, (powder.youngs_modulus_GPa * 1e9) / rho_sol))
@@ -1813,7 +1881,7 @@ def _impact_metrics(
     latent_boost_C = (fm_vol * powder.latent_heat_J_kg / max(powder.specific_heat_J_kgK, 300.0)) * (e_part / (e_part + e_sub)) * 0.68
     T_interface_C = T_contact_min_C + latent_boost_C
     T_crit_bond_C = max(150.0, 0.58 * powder.melting_temp_C - 890.0)
-    is_bonded = bool(fm_vol >= 0.30 and T_interface_C >= T_crit_bond_C)
+    is_bonded = bool(traj["hits_substrate"] and traj["mass_ratio"] > .22 and fm_vol >= 0.30 and T_interface_C >= T_crit_bond_C)
 
     # 形貌分类器：严格确保三维形貌代码与判据无自相矛盾（I-4）
     k_applicable = bool(fm_vol >= 0.85 and not is_cermet)
@@ -1827,7 +1895,7 @@ def _impact_metrics(
         regime = "超温脱碳 / 热分解损耗" if is_cermet else "超温挥发 / 热分解损耗"
         regime_code = "overheated"
     elif fm_vol < 0.30:
-        regime = "粘结相未熔反弹" if is_cermet else ("尾焰再凝固反弹" if traj["ever_melted"] else "未熔反弹 / 硬核嵌留")
+        regime = "粘结相未熔反弹" if is_cermet else ("部分熔化 · 反弹风险" if fm_vol > .01 else ("曾熔后凝固 · 反弹风险" if traj["ever_melted"] else "未熔反弹 / 硬核嵌留"))
         regime_code = "unmelted"
     elif fm_vol < 0.85:
         regime = "粘结相半熔浸润铺展" if is_cermet else "半熔荷包蛋铺展（固芯+液环）"
@@ -1895,6 +1963,7 @@ def _impact_metrics(
         "is_bonded": is_bonded,
         "volume_closure_rel_err": round(vol_closure_err, 6),
         "splat_regime": regime,
+        "deposition_possible": bool(traj["hits_substrate"] and traj["mass_ratio"] > .22 and fm_vol >= .30),
         "regime_code": regime_code,
     }
 
@@ -1949,8 +2018,8 @@ def verify_physical_invariants(sim: dict) -> dict:
     add_chk("H7", "颗粒速度不超历程最大气速", h7_ok)
 
     # H15: 自由射流出口守恒与单调合理性
-    h15_ok = (pl["exit_enthalpy_balance_err"] < 0.01) and (pl["exit_temp_C"] >= float(np.max(trajs["d50"]["Tg_C"])) - 1.0)
-    add_chk("H15", "喷嘴出口双积分能量平衡与自由射流温度界", h15_ok)
+    h15_ok = (pl["exit_mass_balance_err"] < 0.01) and (pl["exit_enthalpy_balance_err"] < 0.01) and (pl["exit_temp_C"] >= float(np.max(trajs["d50"]["Tg_C"])) - 1.0)
+    add_chk("H15", "出口质量、焓与轴向动能通量之和、温度界", h15_ok)
 
     # H18 & I-2 & I-3: Splat 体积闭合 < 1.5% 且 D = d_final * ξ（考虑 ξ 保留两位小数的显示圆整裕量 0.006*d）
     h18_ok = all(float(imp["volume_closure_rel_err"]) < 0.015 for imp in impacts.values())
@@ -1962,8 +2031,8 @@ def verify_physical_invariants(sim: dict) -> dict:
 
     # I-4: 形貌标签与飞溅判据无自相矛盾
     i4_ok = all(
-        not (imp["regime_code"] == "splashed" and imp["melt_fraction_pct"] < 80.0)
-        for imp in impacts.values()
+        (trajs[k]["hits_substrate"] or not imp["is_bonded"]) and not (imp["regime_code"] == "splashed" and imp["melt_fraction_pct"] < 80.0)
+        for k,imp in impacts.items()
     )
     add_chk("I-4", "层片拓扑形貌与判据一致性", i4_ok)
 
@@ -2030,16 +2099,48 @@ def simulate_particle_evolution(
     dpv_T_min_C: float = 1400.0,
     dpv_fov_mm: float = 2.8,
     calibration: dict | None = None,
+    nozzle_exit_mm: float | None = None,
+    dual_arc: tuple[float,float,float,float] | None = None,
+    axial_nodes: int = 241,
+    stage_inputs: dict | None = None,
+    voltage_source: str | None = None,
+    wire_tip_power_W: float | None = None,
+    chamber_pressure_atm: float | None = None,
 ) -> dict:
     """运行五阶段颗粒/丝材雾化全过程守恒演化推演（支持送粉与送丝双模式、虚拟 DPV 探头滤波及 L1 多工况实验标定）。"""
-    torch_cfg = TORCH_PRESETS.get(torch_key, TORCH_PRESETS["F4_MB"])
-    feed_cfg = FEEDING_MODES.get(feeding_mode, FEEDING_MODES["internal"])
+    if torch_key not in TORCH_PRESETS or feeding_mode not in FEEDING_MODES:
+        raise ValueError("未知喷枪或注入方式")
+    torch_cfg = dict(TORCH_PRESETS[torch_key])
+    feed_cfg = FEEDING_MODES[feeding_mode]
     is_wire = feed_cfg["kind"] == "wire"
-
+    if feeding_mode not in torch_cfg["modes"] or (is_wire and not powder.wire_capable):
+        raise ValueError("材料、送进方式与喷枪不匹配")
+    if nozzle_exit_mm is not None:
+        torch_cfg["nozzle_mm"] = float(nozzle_exit_mm)
+    source = voltage_source or ("双弧输入" if dual_arc is not None else
+                                "经验估算" if arc_voltage_V is None else "输入电压")
+    if dual_arc and (calibration or ml_anchor):
+        raise ValueError("两路功率需要独立的标定数据，不支持单路标定或学习器修正。")
+    if stage_inputs is not None and (dual_arc is None or calibration or ml_anchor):
+        raise ValueError("分段计算要求双路实测或明确的试算输入，不能叠加单路标定或学习器修正。")
+    if dual_arc is not None:
+        if torch_key!="DAPJet" or len(dual_arc)!=4 or not all(math.isfinite(x) and x>0 for x in dual_arc):
+            raise ValueError("双弧需指定 DAPJet 的 I₁、U₁、I₂、U₂ 正值")
+        i1,u1,i2,u2=dual_arc
+        arc_current_A=i1+i2
+        arc_voltage_V=(i1*u1+i2*u2)/arc_current_A
+    flows=(ar_flow_slpm,h2_flow_slpm,n2_flow_slpm,he_flow_slpm)
+    positive=[torch_cfg["nozzle_mm"],arc_current_A,gas_ref_pressure_Pa,gas_ref_temp_C+273.15,spray_distance_mm]
+    positive+= [wire_diameter_mm,wire_feed_m_min,atomizing_gas_slpm] if is_wire else [powder_feed_g_min,carrier_gas_slpm]
+    if (not all(math.isfinite(x) and x>0 for x in positive) or
+            not all(math.isfinite(x) and x>=0 for x in flows) or sum(flows)<5):
+        raise ValueError("请复核气量、标准态、喷口、送进与靶距。总气量须在当前模型范围内（至少 5 L/min）。")
     U = float(arc_voltage_V) if arc_voltage_V is not None else estimate_arc_voltage(
         arc_current_A, ar_flow_slpm, h2_flow_slpm, n2_flow_slpm, he_flow_slpm, torch_key
     )
     eta = float(thermal_efficiency) if thermal_efficiency is not None else float(torch_cfg["efficiency"])
+    if not (math.isfinite(U) and U>0 and 0<eta<=1):
+        raise ValueError("电压或热效率不在物理范围")
     core_factor_eff = float(torch_cfg["core_factor"])
     vel_cal_scale = 1.0
     cal_applied = None
@@ -2070,10 +2171,30 @@ def simulate_particle_evolution(
         ref_temp_C=gas_ref_temp_C, ref_pressure_Pa=gas_ref_pressure_Pa,
     )
 
+    stage = None
+    if stage_inputs is not None:
+        stage = stage_balance(dual_arc,stage_inputs,m_dot_g_kg_s,float(torch_cfg["nozzle_mm"]),
+                              _T_GRID,_get_lte_table(f_h2,f_n2,f_he))
+        P_eff_W = stage["exit_W"]
+        eta = P_eff_W/(1000.*P_gross_kW)
     d_noz_m = float(torch_cfg["nozzle_mm"]) * 1e-3
+    if wire_tip_power_W is not None and (not is_wire or not math.isfinite(wire_tip_power_W)
+            or not 0<wire_tip_power_W<P_eff_W):
+        raise ValueError("丝端吸收功率须为正且小于可用功率，气体必须保留正能量。")
+    # Allocate the heat used to form the prescribed initial droplet only once.
+    # With no absorbed-power measurement use its enthalpy demand as a conditional budget.
+    allocated_tip = 0.
+    if is_wire:
+        wire_mass = .25*math.pi*(wire_diameter_mm*.001)**2 * wire_feed_m_min*powder.density_kg_m3/60.
+        need = wire_mass * (powder.specific_heat_J_kgK*(powder.melting_temp_C-25.+1.12*85.) + powder.latent_heat_J_kg)
+        allocated_tip = wire_tip_power_W if wire_tip_power_W is not None else (need if need<P_eff_W else 0.)
+    gas_budget = P_eff_W - allocated_tip
+    if chamber_pressure_atm is not None and (not math.isfinite(chamber_pressure_atm) or not 1.0 <= float(chamber_pressure_atm) <= 12.0):
+        raise ValueError("弧室滞止压力须在 1.0–12.0 atm 物理范围内。")
     exit_0 = _solve_nozzle_exit_profile(
-        m_dot_g_kg_s, P_eff_W, d_noz_m, f_h2, f_n2, f_he,
+        m_dot_g_kg_s, gas_budget, d_noz_m, f_h2, f_n2, f_he,
         nozzle_profile=str(torch_cfg.get("nozzle_profile", "cylindrical")),
+        chamber_pressure_atm=chamber_pressure_atm,
     )
 
     wire_info = None
@@ -2082,7 +2203,7 @@ def simulate_particle_evolution(
             powder, wire_diameter_mm, wire_feed_m_min,
             exit_0["u_c0_m_s"], exit_0["rho_eff0_kg_m3"], atomizing_gas_slpm,
         )
-        eff_feed_g_min = wire_info["mass_feed_g_min"]
+        eff_feed_g_min = wire_mass * 60000.
         d10 = wire_info["d10_um"]
         d50 = wire_info["d50_um"]
         d90 = wire_info["d90_um"]
@@ -2092,7 +2213,8 @@ def simulate_particle_evolution(
         d10 = float(d10_um if d10_um is not None else powder.default_d10_um)
         d50 = float(d50_um if d50_um is not None else powder.default_d50_um)
         d90 = float(d90_um if d90_um is not None else powder.default_d90_um)
-        d10, d50, d90 = sorted((max(3.0, d10), max(5.0, d50), max(8.0, d90)))
+        if not (3 <= d10 <= d50 <= d90 and d50 >= 5 and 8 <= d90 and math.isfinite(d90)):
+            raise ValueError("粒径须满足 d10 ≤ d50 ≤ d90，且分别不低于 3、5、8 μm。不会自动改序。")
         vz0_m_s = float(np.clip(5.0 + 1.8 * carrier_gas_slpm, 6.0, 28.0))
 
     # §4.8 颗粒质量/能量/动量无量纲负载耦合判据 (Π_m, Π_E, Π_M)
@@ -2100,17 +2222,27 @@ def simulate_particle_evolution(
     loading_ratio = m_dot_p_kg_s / max(m_dot_g_kg_s, 1e-6)
     dh_melt_ref = powder.specific_heat_J_kgK * max(100.0, powder.melting_temp_C - 25.0) + powder.latent_heat_J_kg
     Pi_E = (m_dot_p_kg_s * dh_melt_ref) / max(P_eff_W, 100.0)
-    load_factor = float(np.clip(1.0 / (1.0 + 0.85 * Pi_E + 0.12 * loading_ratio), 0.55, 1.0))
+    if is_wire:
+        tip = P_eff_W if wire_tip_power_W is None else float(wire_tip_power_W)
+        wire_info.update(allocated_tip_W=allocated_tip, conditional=wire_tip_power_W is None)
+        wire_info.update(required_tip_W=need, measured_tip_W=wire_tip_power_W,
+                         tip_energy_shortfall=bool(tip < need or allocated_tip <= 0),
+                         droplets_supported=bool(tip >= need and allocated_tip > 0 and not wire_info["below_breakup_estimate"]))
+    load_factor = float(np.clip(1.0 / (1.0 + 0.85 * (0. if is_wire else Pi_E) + 0.12 * loading_ratio), 0.55, 1.0))
     spec_enthalpy_MJ_kg = (exit_0["h_bar0_J_kg"] * 1e-6) * load_factor
 
-    if is_wire and wire_info:
-        exit_0["u_c0_m_s"] = float(np.clip(exit_0["u_c0_m_s"] * (float(wire_info["u_atom_boost"]) ** 0.42), 180.0, 2350.0))
-
+    # 雾化气影响液滴谱，但未建立其质量与动量混合方程，不改写一次喷口速度。
     # §3.2 电弧重击穿波动幅值（含 H2 升高电压振荡，三阴极级联炬显著抑制波动）
     restrike_amp = float(np.clip(torch_cfg["restrike_base_amp"] * (1.0 + 1.8 * f_h2 + 0.8 * f_n2), 0.03, 0.42))
 
     z_max_mm = max(float(spray_distance_mm) * 1.30, 185.0)
-    z_grid = np.linspace(0.0, z_max_mm, 241)
+    # 保持均匀网格，确保基体恰为一个节点；后续自由飞行仅作虚拟靶距对照。
+    if not isinstance(axial_nodes, int) or not 81 <= axial_nodes <= 4001:
+        raise ValueError("轴向节点数需为 81–4001 的整数")
+    intervals = axial_nodes - 1
+    idx_target = max(1, int(math.floor(intervals * spray_distance_mm / z_max_mm)))
+    z_grid = np.linspace(0.0, intervals * spray_distance_mm / idx_target, axial_nodes)
+    z_grid[idx_target] = float(spray_distance_mm)
     idx_L = int(np.argmin(np.abs(z_grid - float(spray_distance_mm))))
 
     # §4.4 径向注入横流穿透与粒径尺寸分离（平均最优轨迹与炬轴成约 3.5°，Spec B1）
@@ -2158,22 +2290,32 @@ def simulate_particle_evolution(
         if ml_anchor.get("particle_velocity_m_s") and probe["vp_m_s"][idx_L] > 1.0:
             v_target = float(ml_anchor["particle_velocity_m_s"])
             ratio_v = float(np.clip(v_target / probe["vp_m_s"][idx_L], 0.65, 1.45))
-            exit_0["u_c0_m_s"] = float(np.clip(exit_0["u_c0_m_s"] * ratio_v, 150.0, 2350.0))
+            # Explicit API sensitivity run only. Vary particle coupling, never overwrite the nozzle.
+            vc = min(1.,vc * ratio_v)
             anchor_applied["particle_velocity_m_s"] = round(v_target, 2)
         if ml_anchor.get("particle_temperature_C") and probe["Tp_surf_C"][idx_L] > 50.0:
             # 对齐双色高温计（DPV-2000 / SprayWatch）物理测量对象：实测为颗粒表面辐射温度 Tp_surf_C 而非体平均温度（Spec §11.3）
             t_target = float(ml_anchor["particle_temperature_C"])
             ratio_t = float(np.clip((t_target + KELVIN) / (probe["Tp_surf_C"][idx_L] + KELVIN), 0.75, 1.32))
-            exit_0["T_c0_K"] = float(np.clip(exit_0["T_c0_K"] * ratio_t, 4800.0, 19000.0))
-            _, _, _, h_new, *_ = _plasma_gas_properties_full(exit_0["T_c0_K"], 1.0, f_h2, f_n2, f_he)
-            exit_0["h_c0_J_kg"] = h_new
+            tc = min(1.,tc * ratio_t)
             anchor_applied["particle_temperature_C"] = round(t_target, 1)
-        if anchor_applied:
-            jet_tab = _build_jet_L0_table(
-                z_grid, d_noz_m, exit_0, f_h2, f_n2, f_he,
-                core_factor_eff, float(torch_cfg["decay_exp"]), load_factor=load_factor,
-            )
 
+    # Reintegrate the actual final field, including any programmatic ML adjustment.
+    r = np.linspace(.015,.985,32)
+    tab = _get_lte_table(f_h2, f_n2, f_he)
+    t_hat_f = exit_0.get("t_hat", 1.-r**4.6)
+    u_hat_f = exit_0.get("u_hat", 1.-r**3.8)
+    tr_k = 950. + (exit_0["T_c0_K"]-950.)*t_hat_f
+    rh = np.interp(tr_k,_T_GRID,tab["rho"][-1])
+    hr = np.interp(tr_k,_T_GRID,tab["h"][-1])
+    ur = exit_0["u_c0_m_s"]*u_hat_f
+    dm = 2.*math.pi*r*(d_noz_m/2)**2/len(r)*rh*ur
+    mass_err = abs(float(dm.sum())/m_dot_g_kg_s-1.)
+    thermal_W = float((dm*hr).sum())
+    kinetic_W = float((dm*ur**2/2).sum())
+    exit_0["h_flux_rel_err"] = abs(thermal_W+kinetic_W-gas_budget)/gas_budget
+    a0 = _plasma_gas_properties_full(exit_0["T_c0_K"],1.,f_h2,f_n2,f_he)[-1]
+    exit_0["Ma_0"] = exit_0["u_c0_m_s"]/max(a0,100.)
     trajs = {}
     for tag, d_val in (("d10", d10), ("d50", d50), ("d90", d90)):
         y0_k, vy0_k = calc_radial_vy0(d_val)
@@ -2244,26 +2386,17 @@ def simulate_particle_evolution(
     good_melt = (ensemble_fm_curve >= 0.80) & (tr50["melt_fraction"] >= 0.85) & (tr50["vp_m_s"] >= 0.76 * vp_peak)
     ideal_mask = safe_sub & good_melt
 
-    window_note = "normal"
-    if np.any(ideal_mask):
-        gz = z_grid[ideal_mask]
-        lo_w = round(float(gz[0]), 0)
-        hi_w = round(float(max(gz[-1], lo_w + 15.0)), 0)
-        window_mm = (lo_w, hi_w)
-        if float(tr10["deg_fraction"][idx_L]) >= 0.06:
-            window_note = "high_enthalpy"
-    elif np.any(safe_sub & (tr50["melt_fraction"] >= 0.85)):
-        gz = z_grid[safe_sub & (tr50["melt_fraction"] >= 0.85)]
-        lo_w = round(float(gz[0]), 0)
-        window_mm = (lo_w, round(float(max(gz[-1], lo_w + 20.0)), 0))
-    else:
-        cand_mask = safe_sub if np.any(safe_sub) else (z_grid >= min_safe_z)
-        sub_idx = np.where(cand_mask)[0]
-        best_i = int(sub_idx[int(np.argmax(ensemble_fm_curve[sub_idx]))])
-        z_pk = round(float(z_grid[best_i]), 0)
-        lo_w = max(min_safe_z, min(max_prac_z - 25.0, z_pk - 12.0))
-        window_mm = (lo_w, lo_w + 25.0)
-        window_note = "low_enthalpy"
+    # Only a contiguous interval of actual feasible nodes can form a candidate.
+    valid = np.flatnonzero(ideal_mask)
+    window_mm = None
+    window_note = "no_solution"
+    if len(valid) and mass_err<.01 and exit_0["h_flux_rel_err"]<.01:
+        runs=np.split(valid,np.where(np.diff(valid)>1)[0]+1)
+        best=max(runs,key=len)
+        lo_w,hi_w=math.ceil(z_grid[best[0]]), math.floor(z_grid[best[-1]])
+        if hi_w>lo_w:
+            window_mm = (lo_w,hi_w)
+            window_note = "high_enthalpy" if float(tr10["deg_fraction"][idx_L]) >= .06 else "normal"
 
     # 严谨物理归因诊断
     diagnosis = []
@@ -2278,16 +2411,16 @@ def simulate_particle_evolution(
             "液滴自丝端全液态脱附后主要经历加速与尾段对流冷却。"
         )
 
-    if window_note == "low_enthalpy" or imp50["melt_fraction_pct"] < 85.0:
+    if imp50["melt_fraction_pct"] < 85.0:
         diagnosis.append(
             f"热输入不足预警：中位径（{d50:.0f} μm）在基体处熔融度为 {imp50['melt_fraction_pct']:.1f}%（球心温度 {imp50['core_temp_C']:.0f} °C，"
             f"未熔固态核占粒径 {imp50['unmelted_core_ratio_pct']:.0f}%，状态 {imp50['internal_state_code']}）；单纯缩短喷涂距离易导致基体受射流过烧，"
-            "建议优先提高弧电流、增加 H₂ 辅气比例或换用更细粒度原料。"
+            "先核对功率、颗粒粒度分布与实际温速，单凭该结果不能决定电流和气体比例。"
         )
     elif imp90["melt_fraction_pct"] < 65.0:
         diagnosis.append(
-            f"粒度分级效应：中位粉已熔透（{imp50['melt_fraction_pct']:.1f}%），但粗粉端（d90 = {d90:.0f} μm）熔融度仅 "
-            f"{imp90['melt_fraction_pct']:.1f}%，粗颗粒撞击后易残留半熔核心并诱发层间大孔隙，建议筛除粗尾粉或适度提高比焓。"
+            f"粒度分级效应：中位粒径液相较高（{imp50['melt_fraction_pct']:.1f}%），但粗粉端（d90 = {d90:.0f} μm）熔融度仅 "
+            f"{imp90['melt_fraction_pct']:.1f}%，需核查粗端熔化状态、截面形貌和孔隙。"
         )
     else:
         xi_lo, xi_hi = imp50["spread_factor_band"]
@@ -2298,32 +2431,32 @@ def simulate_particle_evolution(
 
     if imp50["internal_state_code"] == "S2":
         diagnosis.append(
-            "颗粒内部热滞后提示（S2）：当前中位陶瓷颗粒虽处于尾焰对流受热区，但冷固芯吸热通量大于表面来流热通量，熔化前沿已转为向外微幅回退。"
+            "S2 表示固芯边界外退或停滞。表面热流方向请读取该位置的带符号数值。"
         )
     elif imp50["internal_state_code"] in ("S4", "S5"):
         diagnosis.append(
-            f"尾段外壳再凝固提示（{imp50['internal_state_code']}）：当前喷距下尾焰温度低于熔点，颗粒外表面已形成再凝固硬壳，建议适当缩短靶距。"
+            f"尾段外壳再凝固提示（{imp50['internal_state_code']}）：模型中外层出现低液相壳，需复核尾焰和颗粒截面。"
         )
 
-    if imp10["degradation_risk_pct"] >= 6.0 or window_note == "high_enthalpy":
+    if imp10["degradation_risk_pct"] >= 6.0:
         diagnosis.append(
-            f"细粉过热蒸发/分解提示：细粉端（d10 = {d10:.0f} μm）表面温度逼近沸点/热分解上限（{powder.degradation_temp_C:.0f} °C），"
-            f"蒸发与热损耗约 {imp10['degradation_risk_pct']:.1f}%；建议适度下调电流或 H₂ 流量，避免细粉烧损与蒸气凝结弱界面。"
+            f"细粉过热蒸发/分解提示：细粉端（d10 = {d10:.0f} μm）请复核飞行途中是否达到沸点/热分解上限（{powder.degradation_temp_C:.0f} °C），"
+            f"蒸发与热损耗约 {imp10['degradation_risk_pct']:.1f}%；请结合粒度分布与材料分解数据判断。"
         )
     if imp50["regime_code"] == "splashed":
         diagnosis.append(
             f"冲击飞溅提示：当前基体温度（{substrate_temp_C:.0f} °C）低于铺展转变温度区间且 K > Kc，"
-            "铺展边缘易出现凝固诱导指状飞溅；将基体预热提升至 220 °C 以上可改善界面接触并转为盘状铺展。"
+            "可能出现指状飞溅。转变温度还取决于材料、表面状态与气氛，请核对实际铺展形貌。"
         )
     if window_note in ("normal", "high_enthalpy") and not (window_mm[0] <= spray_distance_mm <= window_mm[1]):
         if spray_distance_mm < window_mm[0]:
             tail_reason = f"距离偏近易造成基体热冲击偏高（当前射流热流约 {jet_heat_flux_W_cm2:.0f} W/cm²）。"
         elif imp50["melt_fraction_pct"] < 95.0:
-            tail_reason = "距离偏远使尾段对流冷却加剧并开始出现再凝固。"
+            tail_reason = "中位径液相不足，请核查是否有再凝固或未充分熔化。"
         else:
             tail_reason = "距离偏远使颗粒撞击速度回落并增加大气卷吸氧化时间。"
         diagnosis.append(
-            f"喷涂距离偏离参考窗口：当前距离 {spray_distance_mm:.0f} mm 位于多约束推荐区间（{window_mm[0]:.0f}–{window_mm[1]:.0f} mm）之外，{tail_reason}"
+            f"喷涂距离偏离参考窗口：当前距离 {spray_distance_mm:.0f} mm 位于单轨迹候选区间（未逐点变更靶面）（{window_mm[0]:.0f}–{window_mm[1]:.0f} mm）之外，{tail_reason}"
         )
 
     if (not is_wire) and feeding_mode in ("internal", "external"):
@@ -2335,9 +2468,14 @@ def simulate_particle_evolution(
         elif pen_ratio > 1.35:
             diagnosis.append(
                 f"径向送粉过穿透提示：当前载气流量 {carrier_gas_slpm:.1f} L/min 超过射流中心穿透参考值（约 {opt_carrier_slpm:.1f} L/min，穿透比 {pen_ratio:.2f}），"
-                "颗粒易横穿高温弧芯进入下缘冷边界层，建议适度下调载气流量。"
+                "请核对实际送粉位置与径向穿透。"
             )
 
+    if str(torch_cfg.get("nozzle_profile")) == "laval" and exit_0.get("laval_pressure_atm") is None:
+        diagnosis.append(
+            "拉瓦尔喷管常压参考态说明：当前未输入弧室滞止压比，按 1 atm 满管常压等效出口积分（亚音速保守下界）；"
+            "若双阳极拉瓦尔喷管处于喉部壅塞膨胀工况，可指定弧室滞止压力（如 1.8–3.5 atm）评估高速射流。"
+        )
     if exit_0["Ma_0"] >= 0.85:
         diagnosis.append(
             f"可压缩高速射流提示：当前喷口中心马赫数 Ma_0 = {exit_0['Ma_0']:.2f} 接近或进入可压缩跨/超音速区，L0 守恒标量场仅供趋势预览，工程定标建议导入 L1 可压缩 CFD 场。"
@@ -2361,6 +2499,11 @@ def simulate_particle_evolution(
         "ref_T_C": round(gas_ref_temp_C, 2), "L_mm": round(spray_distance_mm, 2), "Tsub_C": round(substrate_temp_C, 2),
         "psd": (round(d10, 2), round(d50, 2), round(d90, 2)),
     }
+    cfg_sig.update(stage_inputs=stage_inputs,voltage_source=source,wire_tip_W=wire_tip_power_W,chamber_p_atm=chamber_pressure_atm)
+    cfg_sig.update(axial_nodes=axial_nodes, spec=asdict(powder), torch_config=torch_cfg, dual_arc=dual_arc, feed_rate=powder_feed_g_min,
+                   carrier=carrier_gas_slpm, wire=(wire_diameter_mm,wire_feed_m_min,atomizing_gas_slpm),
+                   p_ref=gas_ref_pressure_Pa, dpv=(dpv_T_min_C,dpv_fov_mm), cal=calibration, anchor=ml_anchor,
+                   raw=(arc_current_A,U,eta,ar_flow_slpm,h2_flow_slpm,n2_flow_slpm,he_flow_slpm,gas_ref_temp_C,spray_distance_mm,substrate_temp_C,d10,d50,d90))
     cfg_hash = hashlib.sha256(json.dumps(cfg_sig, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
     dpv_obs = virtual_dpv_observable(
@@ -2369,15 +2512,17 @@ def simulate_particle_evolution(
 
     result = {
         "metadata": {
-            "fidelity_level": "L1-Calibrated" if cal_applied else "L0",
+            "fidelity_level": "L1-Calibrated" if cal_applied else ("ML-sensitive" if anchor_applied else "L0"),
             "radial_thermal_level": "R1" if powder.thermal_cond_W_mK >= 85.0 else "R2",
             "calibration_status": (
                 "L1 多工况实验反演标定"
                 if cal_applied
-                else ("ML锚定标定" if anchor_applied else "文献基准参数")
+                else ("ML 耦合敏感性试算" if anchor_applied else "未标定 · 等效模型")
             ),
             "model_version": MODEL_VERSION,
             "psd_basis": "volume_weighted",
+            "dual_model": "分段换热" if stage else ("合并出口" if torch_key=="DAPJet" else "不适用"),
+            "energy_basis": "参考压 · 热焓和轴向动能通量",
             "gas_reference_state": f"{gas_ref_temp_C:.0f} °C / {gas_ref_pressure_Pa / 1000.0:.3f} kPa",
             "config_hash": cfg_hash,
         },
@@ -2387,6 +2532,8 @@ def simulate_particle_evolution(
         "is_wire": is_wire,
         "wire_info": wire_info,
         "plasma": {
+            "current_A": arc_current_A,
+            "gas_budget_W": gas_budget,
             "gross_power_kW": round(P_gross_kW, 2),
             "effective_power_kW": round(P_eff_W / 1000.0, 2),
             "arc_voltage_V": round(U, 1),
@@ -2397,6 +2544,13 @@ def simulate_particle_evolution(
             "exit_mass_avg_temp_C": round(exit_0["T_mass_avg_K"] - KELVIN, -1),
             "exit_velocity_m_s": round(exit_0["u_c0_m_s"], 0),
             "exit_mach": round(exit_0["Ma_0"], 2),
+            "dual_arc": dual_arc,
+            "voltage_source": source,
+            "stage_balance": stage,
+            "exit_total_energy_balance_err": exit_0["h_flux_rel_err"],
+            "exit_mass_balance_err": round(mass_err, 8),
+            "exit_thermal_kW": round(float((dm*hr).sum())/1000,4),
+            "exit_kinetic_kW": round(float((dm*ur**2/2).sum())/1000,4),
             "exit_enthalpy_balance_err": round(exit_0["h_flux_rel_err"], 6),
             "thring_newby_deff_mm": jet_tab["d_eff_mm"],
             "restrike_freq_kHz": torch_cfg["restrike_freq_kHz"],
@@ -2430,6 +2584,8 @@ def simulate_particle_evolution(
             "thermal_mismatch_MPa": thermal_mismatch_MPa,
             "spot_offset_y_mm": impacts["d50"]["impact_y_mm"],
             "size_segregation_span_mm": round(abs(impacts["d10"]["impact_y_mm"] - impacts["d90"]["impact_y_mm"]), 2),
+            "window_basis": "single_trajectory_only",
+            "wall_point_pass": bool(ideal_mask[idx_L]),
             "recommended_distance_window_mm": window_mm,
             "window_note": window_note,
             "dominant_splat_regime": imp50["splat_regime"],
@@ -2439,7 +2595,31 @@ def simulate_particle_evolution(
         "virtual_dpv": dpv_obs,
         "diagnosis": diagnosis,
     }
+    # Numerical guard bands are review triggers, not uncertainty intervals.
+    near = []
+    for label,imp in impacts.items():
+        tr = trajs[label]
+        f,loss = float(tr["melt_fraction"][idx_L]),float(tr["deg_fraction"][idx_L])
+        if tr["hits_substrate"] and (min(abs(f-.30),abs(f-.85)) <= .01000001 or abs(loss-.06)<=.002):
+            near.append(label)
+            imp.update(unresolved=True, splat_regime="临界 · 暂不判定沉积", deposition_possible=False, is_bonded=False)
+    ct=result["coating_tendency"]
+    ct.update(uncertain_channels=near,dominant_splat_regime=imp50["splat_regime"])
+    if near:
+        ct.update(wall_point_pass=False,screen_blocked=True)
+        result["diagnosis"].insert(0,"、".join(near)+" 靠近经验分类阈值，需网格加密和实测核对。")
+    if is_wire and not wire_info["droplets_supported"]:
+        result["virtual_dpv"].update(valid=False, dpv_temp_C=None, dpv_vel_m_s=None)
+        ct.update(wall_point_pass=False,screen_blocked=True)
+        result["diagnosis"] = ["丝端能量或雾化条件不足。假设液滴的计算仅作数值诊断，未证明存在该液滴谱。"]
+        for imp in impacts.values():
+            imp.update(deposition_possible=False, is_bonded=False, splat_regime="假设液滴 · 不判定沉积")
+        result["coating_tendency"].update(recommended_distance_window_mm=None,window_note="wire_unverified",
+                                            dominant_splat_regime="雾化条件未满足")
     result["invariants"] = verify_physical_invariants(result)
+    if (not result["invariants"]["all_passed"] or
+            any(not tr["hits_substrate"] for tr in trajs.values()) or Pi_E>=1.):
+        ct.update(wall_point_pass=False,screen_blocked=True,recommended_distance_window_mm=None,window_note="no_solution")
     return result
 
 
@@ -2485,16 +2665,18 @@ def virtual_dpv_observable(
 
     capture_pct = 100.0 * sum(w_psd[k] * cap_prob[k] for k in w_psd)
     tot_w = sum(w_opt.values())
-    if tot_w > 1e-6:
+    if tot_w > 1e-6 and round(capture_pct,1)>0.:
         dpv_temp_C = sum(w_opt[k] * float(impacts[k]["surface_temp_C"]) for k in w_psd) / tot_w
         dpv_vel = sum(w_opt[k] * float(impacts[k]["impact_velocity_m_s"]) for k in w_psd) / tot_w
         norm_weights = {k: round(100.0 * w_opt[k] / tot_w, 1) for k in w_psd}
     else:
-        dpv_temp_C = true_surf_C
-        dpv_vel = true_vel
-        norm_weights = {"d10": 25.0, "d50": 50.0, "d90": 25.0}
+        return {"valid":False,"dpv_temp_C":None,"dpv_vel_m_s":None,
+                "true_surf_temp_C":round(true_surf_C,1),"true_vel_m_s":round(true_vel,1),
+                "temp_bias_C":None,"vel_bias_m_s":None,"capture_fraction_pct":round(capture_pct,1),
+                "class_weights_pct":dict.fromkeys(w_psd,0.),"T_min_C":t_min,"fov_half_width_mm":fov}
 
     return {
+        "valid": True,
         "dpv_temp_C": round(dpv_temp_C, 1),
         "dpv_vel_m_s": round(dpv_vel, 1),
         "true_surf_temp_C": round(true_surf_C, 1),
@@ -2517,6 +2699,7 @@ def calibrate_torch_parameters(
     use_dpv_filter: bool = True,
     dpv_T_min_C: float = 1400.0,
     dpv_fov_mm: float = 2.8,
+    fixed_conditions: dict | None = None,
 ) -> dict:
     """基于多工况在线测温测速实验表反演标定喷枪有效热效率、势流核长与动量耦合因子（L0 → L1 实验室定标）。"""
     from scipy.optimize import least_squares
@@ -2552,17 +2735,25 @@ def calibrate_torch_parameters(
     if c_T is None and c_V is None:
         raise ValueError("标定表需至少包含「实测温度_C (particle_temperature_C)」或「实测速度_m_s (particle_velocity_m_s)」列。")
 
+    fixed = dict(fixed_conditions or {})
+    base_psd = fixed.pop("psd_um", (pspec.default_d10_um, pspec.default_d50_um, pspec.default_d90_um))
+    if not all((c_I,c_Ar,c_H2,c_L)):
+        raise ValueError("标定表必须同时记录电流、Ar、H₂ 和靶距。")
     rows = []
     for _, r in calib_df.iterrows():
         t_meas = float(pd.to_numeric(r[c_T], errors="coerce")) if c_T is not None else float("nan")
         v_meas = float(pd.to_numeric(r[c_V], errors="coerce")) if c_V is not None else float("nan")
         if not (math.isfinite(t_meas) or math.isfinite(v_meas)):
-            continue
+            raise ValueError("每行至少需要一个有效测量值。")
+        if (math.isfinite(v_meas) and v_meas<=0) or (math.isfinite(t_meas) and t_meas<=-273.15):
+            raise ValueError("请检查测量单位及温度、速度范围。")
         I_v = float(pd.to_numeric(r[c_I], errors="coerce")) if c_I is not None else 550.0
         Ar_v = float(pd.to_numeric(r[c_Ar], errors="coerce")) if c_Ar is not None else 45.0
         H2_v = float(pd.to_numeric(r[c_H2], errors="coerce")) if c_H2 is not None else 8.0
         L_v = float(pd.to_numeric(r[c_L], errors="coerce")) if c_L is not None else 115.0
-        d50_v = float(pd.to_numeric(r[c_d50], errors="coerce")) if c_d50 is not None else pspec.default_d50_um
+        d50_v = float(pd.to_numeric(r[c_d50], errors="coerce")) if c_d50 is not None else base_psd[1]
+        if not all(math.isfinite(x) for x in (I_v,Ar_v,H2_v,L_v,d50_v)) or d50_v<=0:
+            raise ValueError("工况参数不能缺失或非数值。")
         rows.append({
             "I": I_v if math.isfinite(I_v) else 550.0,
             "Ar": Ar_v if math.isfinite(Ar_v) else 45.0,
@@ -2574,9 +2765,21 @@ def calibrate_torch_parameters(
         })
     if len(rows) < 2:
         raise ValueError("有效实测工况少于 2 组，无法执行多工况参数反演。")
-    rows = rows[:16]  # 限制单次在线反演最多取前 16 个代表性工况点，保障亚秒级交互响应
+    if len(rows)>16:
+        raise ValueError("当前标定最多支持 16 组工况，请明确选择样本。")
+    if len({(r["I"],r["Ar"],r["H2"],r["L"],r["d50"]) for r in rows}) < 2:
+        raise ValueError("标定至少需要两种不同工况。")
 
-    def _predict_rows(theta: np.ndarray | None) -> list[tuple[float, float]]:
+    base_eta = fixed.get("thermal_efficiency")
+    if base_eta is None:
+        base_eta = TORCH_PRESETS[torch_key]["efficiency"]
+    base_eta = float(base_eta)
+    if not 0.30 <= base_eta <= 0.88:
+        raise ValueError("基础热效率超出反演适用范围 30%–88%，已暂停标定，未改变原值。")
+    if sum(math.isfinite(row[key]) for row in rows for key in ("T", "V")) < 3:
+        raise ValueError("有效温度或速度观测数少于 3，无法单独识别三个标定参数。")
+
+    def _predict_rows(theta: np.ndarray | None, *, verify: bool = True) -> list[tuple[float, float]]:
         cal = None if theta is None else {
             "eta_scale": float(theta[0]),
             "core_scale": float(theta[1]),
@@ -2592,16 +2795,24 @@ def calibrate_torch_parameters(
                 arc_current_A=pt["I"],
                 ar_flow_slpm=pt["Ar"],
                 h2_flow_slpm=pt["H2"],
-                d10_um=round(d50_i * 0.55, 1),
+                d10_um=d50_i*base_psd[0]/base_psd[1],
                 d50_um=d50_i,
-                d90_um=round(d50_i * 1.52, 1),
+                d90_um=d50_i*base_psd[2]/base_psd[1],
+                **fixed,
                 spray_distance_mm=pt["L"],
                 dpv_T_min_C=dpv_T_min_C,
                 dpv_fov_mm=dpv_fov_mm,
                 calibration=cal,
             )
+            failures = [t["code"] for t in sim_i["invariants"]["checks"] if not t["passed"]]
+            if sim_i.get("wire_info") and not sim_i["wire_info"]["droplets_supported"]:
+                raise ValueError("该工况的丝端能量或雾化条件不足，不得用于标定。")
+            if verify and failures:
+                raise ValueError("标定工况未通过内部自检，已暂停反演 " + "、".join(failures))
             if use_dpv_filter:
                 obs = sim_i["virtual_dpv"]
+                if not obs["valid"]:
+                    raise ValueError("虚拟探头无可用信号，无法完成该组反演。")
                 preds.append((float(obs["dpv_temp_C"]), float(obs["dpv_vel_m_s"])))
             else:
                 im50 = sim_i["impacts"]["d50"]
@@ -2611,7 +2822,8 @@ def calibrate_torch_parameters(
     pred_before = _predict_rows(None)
 
     def _residuals(theta: np.ndarray) -> np.ndarray:
-        pr = _predict_rows(theta)
+        # Intermediate finite differences are not accepted fits. Check baseline and exact stored values.
+        pr = _predict_rows(theta, verify=False)
         res_vec = []
         for pt, (tp, vp) in zip(rows, pr):
             if math.isfinite(pt["T"]):
@@ -2629,8 +2841,22 @@ def calibrate_torch_parameters(
         diff_step=0.018,
         max_nfev=28,
     )
-    theta_hat = opt.x
+    if not opt.success:
+        raise ValueError("优化未收敛，未激活定标。")
+    # Ignore the three penalty rows: a penalty cannot identify missing physics.
+    J = opt.jac[:-3]
+    rank = int(np.linalg.matrix_rank(J))
+    cond = float(np.linalg.cond(J))
+    if rank < 3 or not np.isfinite(cond) or cond > 1.e5:
+        raise ValueError("独立温速响应不足或灵敏度矩阵病态，无法可靠区分三个参数。请补充不同工况。")
+    # Verify the actual rounded coefficients which are saved and used by the interface.
+    theta_hat = np.round(opt.x, 4)
     pred_after = _predict_rows(theta_hat)
+    def data_loss(predictions):
+        return sum(((v - row[key]) / scale) ** 2 for row, pair in zip(rows, predictions)
+                   for v, key, scale in zip(pair, ("T", "V"), (85., 15.)) if math.isfinite(row[key]))
+    if data_loss(pred_after) > data_loss(pred_before) + 1.e-9:
+        raise ValueError("保存参数复算后综合误差升高，未启用标定。")
 
     def _calc_err(pr_list: list[tuple[float, float]]) -> dict:
         t_sq = [(tp - pt["T"]) ** 2 for pt, (tp, _) in zip(rows, pr_list) if math.isfinite(pt["T"])]
@@ -2640,7 +2866,6 @@ def calibrate_torch_parameters(
             "vel_rmse_m_s": round(math.sqrt(sum(v_sq) / len(v_sq)), 1) if v_sq else None,
         }
 
-    base_eta = float(TORCH_PRESETS.get(torch_key, TORCH_PRESETS["F4_MB"])["efficiency"])
     eff_eta = float(np.clip(base_eta * float(theta_hat[0]), 0.30, 0.88))
     comp_rows = []
     for idx_r, (pt, (tb, vb), (ta, va)) in enumerate(zip(rows, pred_before, pred_after), start=1):
@@ -2672,6 +2897,9 @@ def calibrate_torch_parameters(
         "metrics_after": _calc_err(pred_after),
         "comparison": pd.DataFrame(comp_rows),
         "converged": bool(opt.success),
+        "identifiability": dict(rank=rank, condition=cond, near_boundary=bool(
+            np.any((theta_hat - [.70,.70,.72]) < .002) or
+            np.any(([1.32,1.38,1.32] - theta_hat) < .002) or eff_eta <= .301 or eff_eta >= .879)) ,
     }
 
 
@@ -2679,17 +2907,18 @@ def _resolve_prior_input_map(cols) -> dict[str, str | tuple[str, str]]:
     """在输入列集合中识别等离子喷涂可控工艺参数列（绝不读取任何实验测量输出列，严格零泄漏）。"""
     col_set = set(str(c) for c in cols)
     found: dict[str, str | tuple[str, str]] = {}
-    if "arc_current_A" in col_set:
+    if {"anode1_current_A","anode2_current_A"}<=col_set:
+        found["I"] = ("anode1_current_A", "anode2_current_A")
+    elif "arc_current_A" in col_set:
         found["I"] = "arc_current_A"
     elif "current_A" in col_set:
         found["I"] = "current_A"
-    elif "anode1_current_A" in col_set and "anode2_current_A" in col_set:
-        found["I"] = ("anode1_current_A", "anode2_current_A")
-    elif "anode1_current_A" in col_set:
-        found["I"] = "anode1_current_A"
 
     for key, cands in (
         ("U", ("arc_voltage_V", "voltage_V")),
+        ("exit", ("nozzle_exit_mm",)),
+        ("U1", ("anode1_voltage_V",)),
+        ("U2", ("anode2_voltage_V",)),
         ("P_kW", ("power_kW", "gross_power_kW")),
         ("Ar", ("Ar_flow_slpm", "primary_gas_flow_slpm")),
         ("H2", ("H2_flow_slpm", "secondary_gas_flow_slpm")),
@@ -2700,8 +2929,10 @@ def _resolve_prior_input_map(cols) -> dict[str, str | tuple[str, str]]:
         ("L", ("spray_distance_mm", "standoff_distance_mm", "plume_z_mm")),
         ("d50", ("powder_d50_um", "particle_diameter_um", "d50_um")),
         ("T_sub", ("substrate_temperature_C",)),
-        ("powder", ("powder_type", "material_name", "feedstock_type")),
-        ("feeding", ("feeding_type",)),
+        ("powder", ("powder_type", "material_name", "feedstock_type", "材料名称", "粉末类型")),
+        ("torch", ("torch_key", "喷枪型号")),
+        ("wire", ("wire_diameter_mm", "wire_feed_m_min", "丝径_mm", "送丝_m_min")),
+        ("feeding", ("feeding_type", "feeding_mode", "送进")),
         ("Tm", ("melting_temperature_C",)),
         ("rho", ("density_kg_m3",)),
         ("cp", ("heat_capacity_J_kgK",)),
@@ -2738,12 +2969,7 @@ def can_compute_mechanistic_priors(df: pd.DataFrame) -> dict:
 
 
 def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """仅由可控工艺与材料输入列确定性解算 6 项零泄漏 L0·R2 物理机理先验特征（Spec §16）。
-
-    特性保证：
-      1. 严格零目标泄漏：只读取工艺/材料输入列，绝不访问任何实验结果列 y，交叉验证与新样本推理 100% 同构；
-      2. 相同工况去重缓存 + 单中位粒径快速积分（n_z=97），1500 行寻优候选在 ~0.5s 内完成精确耦合解算。
-    """
+    """基于送粉工艺与材料输入计算六项中位径先验，按工况缓存。未支持的构型返回空值。"""
     check = can_compute_mechanistic_priors(df)
     out = df.copy()
     if not check["applicable"]:
@@ -2751,9 +2977,8 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
     imap = _resolve_prior_input_map(out.columns)
     is_dap = isinstance(imap.get("I"), tuple)
-    default_torch = "DAPJet" if is_dap else "F4_MB"
-    torch_cfg = TORCH_PRESETS[default_torch]
-    d_noz_m = float(torch_cfg["nozzle_mm"]) * 1e-3
+    fallback_torch = "DAPJet" if is_dap else "F4_MB"
+    torch_names = {k.casefold(): k for k in TORCH_PRESETS}
 
     def _num(row_s, key: str, default: float) -> float:
         col = imap.get(key)
@@ -2769,9 +2994,23 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     cache: dict[tuple, tuple[float, float, float, float, float, float]] = {}
     res_rows: list[tuple[float, float, float, float, float, float]] = []
 
+    from .spray_screen import configured_limits
+    limits=configured_limits() if is_dap else None
+    incomplete=bool({"anode1_current_A","anode2_current_A"} & set(out.columns)) and not is_dap
+    explicit_stage=any(STAGE_FIELDS[n] in out.columns for n in ("eta1","eta2","wall_K","wall_h","throat2_mm"))
     for _, row_s in out.iterrows():
+        if incomplete or (explicit_stage and not is_dap) or (is_dap and limits is None):
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
         raw_p = row_s.get(imap["powder"]) if "powder" in imap else None
         pspec = match_powder(raw_p) if raw_p is not None else None
+        if pspec is None and "powder" in imap and not all(k in imap and math.isfinite(_num(row_s,k,float('nan'))) for k in ("Tm","rho","cp","kp","Lm")):
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
+        if pspec is None and any(k in imap for k in ("Tm","rho","cp","kp","Lm")):
+            if not all(_num(row_s,k,math.nan)>0. for k in ("Tm","rho","cp","kp","Lm")):
+                res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+                continue
         if pspec is None:
             base_8ysz = POWDER_LIBRARY["8YSZ"]
             tm_v = _num(row_s, "Tm", base_8ysz.melting_temp_C)
@@ -2782,18 +3021,51 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             if any(k in imap for k in ("Tm", "rho", "cp", "kp", "Lm")):
                 pspec = PowderSpec(
                     "PRIOR_CUSTOM", "定制粉末", "自定义", "Custom",
-                    max(1000.0, rho_v), max(300.0, tm_v), max(tm_v + 600.0, 3200.0),
-                    max(150.0, cp_v), max(0.5, kp_v), max(5e4, lm_v), 5.5e6,
+                    rho_v, tm_v, max(tm_v + 600.0, 3200.0),
+                    cp_v, kp_v, lm_v, 5.5e6,
                     0.065, 0.032, 0.72, 0.75, 18.0, 38.0, 62.0, 600.0, False, "",
                 )
             else:
                 pspec = base_8ysz
 
-        raw_f = str(row_s.get(imap["feeding"], "internal")).strip().lower() if "feeding" in imap else "internal"
-        f_mode = "external" if "ext" in raw_f or "外" in raw_f else ("axial" if "ax" in raw_f or "轴" in raw_f else "internal")
+        default_torch = fallback_torch
+        if "torch" in imap:
+            default_torch = torch_names.get(str(row_s[imap["torch"]]).strip().casefold())
+        raw_f = str(row_s[imap["feeding"]]).strip().lower() if "feeding" in imap else "internal"
+        if (not default_torch or (is_dap and default_torch != "DAPJet")
+                or ("wire" in imap and pd.notna(row_s[imap["wire"]]))
+                or any(token in raw_f for token in ("wire", "丝", "ptwa"))):
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
+        torch_cfg = TORCH_PRESETS[default_torch]
+        if "feeding" not in imap and torch_cfg["modes"] == ("axial",):
+            raw_f = "axial"
+        f_mode = {"internal":"internal", "内送粉":"internal", "内部径向送粉":"internal", "内送":"internal",
+                  "external":"external", "外送粉":"external", "外部径向送粉":"external", "外送":"external",
+                  "axial":"axial", "轴向送粉":"axial", "轴向":"axial"}.get(raw_f)
+        if f_mode not in torch_cfg["modes"]:
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
         feed_cfg = FEEDING_MODES[f_mode]
 
-        cur_A = float(np.clip(_num(row_s, "I", 550.0), 120.0, 1000.0))
+        # Absent optional columns use documented defaults. Invalid cells must not turn into boundary values.
+        valid_ranges = {"I": (1.e-9, 3000.), "exit": (2., 35.), "Ar": (10., 120.),
+                        "H2": (0., 35.), "N2": (0., 60.), "He": (0., 80.),
+                        "carrier": (1., 15.), "feed_rate": (2., 120.), "L": (40., 240.),
+                        "d50": (5., 160.), "T_sub": (20., 500.)}
+        if (any(not lo <= _num(row_s, key, math.nan) <= hi
+                for key, (lo, hi) in valid_ranges.items() if key in imap)
+                or any(not _num(row_s, key, math.nan) > floor
+                       for key, floor in (("U", 10.), ("P_kW", 1.), ("U1", 0.), ("U2", 0.)) if key in imap)
+                or (is_dap and (("U1" in imap) != ("U2" in imap)))):
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
+        cur_A = _num(row_s,"I",550.)
+        exit_mm = _num(row_s,"exit",float(torch_cfg["nozzle_mm"]))
+        d_noz_m = exit_mm * 1.e-3
+        if not 2<=exit_mm<=35 or not 0<cur_A<=3000:
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
         ar_q = float(np.clip(_num(row_s, "Ar", 45.0), 10.0, 120.0))
         h2_q = float(np.clip(_num(row_s, "H2", 8.0 if "H2" not in imap and "P_kW" not in imap else 0.0), 0.0, 35.0))
         n2_q = float(np.clip(_num(row_s, "N2", 0.0), 0.0, 60.0))
@@ -2806,11 +3078,31 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         u_in = _num(row_s, "U", -1.0)
         p_kw_in = _num(row_s, "P_kW", -1.0)
 
+        if is_dap:
+            amps = [pd.to_numeric(row_s.get(c),errors="coerce") for c in imap["I"]]
+            volts = [_num(row_s,k,-1.) for k in ("U1","U2")]
+            if not all(pd.notna(x) and math.isfinite(x) and x>0 for x in amps):
+                res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+                continue
+            if sum(amps)>limits[0]:
+                res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+                continue
+            if all(x>0 for x in volts):
+                p_kw_in = sum(i*u for i,u in zip(amps,volts))/1000.
+        stages = None
+        if is_dap and explicit_stage:
+            try:
+                stages = {name: float(row_s[field]) for name,field in STAGE_FIELDS.items()}
+                if not all(x>0 for x in volts):
+                    raise ValueError("需要两路电压")
+            except (KeyError, TypeError, ValueError):
+                res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+                continue
         sig_key = (
-            pspec.key, round(pspec.melting_temp_C, 1), round(pspec.density_kg_m3, 1), f_mode,
-            round(cur_A, 1), round(ar_q, 2), round(h2_q, 2), round(n2_q, 2), round(he_q, 2),
-            round(car_q, 2), round(feed_g, 1), round(dist_mm, 1), round(d50_um, 2),
-            round(sub_T, 1), round(u_in, 2), round(p_kw_in, 2),
+            (tuple(stages.values()), tuple(amps),tuple(volts)) if stages else None,
+            default_torch, exit_mm, pspec.thermal_cond_W_mK, pspec.latent_heat_J_kg, pspec.specific_heat_J_kgK,
+            pspec.key, pspec.melting_temp_C, pspec.density_kg_m3, f_mode,
+            cur_A, ar_q, h2_q, n2_q, he_q, car_q, feed_g, dist_mm, d50_um, sub_T, u_in, p_kw_in,
         )
         hit = cache.get(sig_key)
         if hit is not None:
@@ -2824,10 +3116,20 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         tot_q = max(ar_q + h2_q + n2_q + he_q, 5.0)
         fh2, fn2, fhe = h2_q / tot_q, n2_q / tot_q, he_q / tot_q
         m_dot_g, _ = gas_mass_flow_rate(ar_q, h2_q, n2_q, he_q)
+        if stages:
+            try:
+                P_eff_W = stage_balance((amps[0],volts[0],amps[1],volts[1]), stages,
+                    m_dot_g, exit_mm, _T_GRID, _get_lte_table(fh2,fn2,fhe))["exit_W"]
+            except ValueError:
+                res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+                continue
         exit_0 = _solve_nozzle_exit_profile(
             m_dot_g, P_eff_W, d_noz_m, fh2, fn2, fhe,
             nozzle_profile=str(torch_cfg.get("nozzle_profile", "cylindrical")),
         )
+        if exit_0["h_flux_rel_err"]>=.01:
+            res_rows.append((float("nan"),)*len(MECHANISTIC_PRIOR_COLS))
+            continue
         m_dot_p = feed_g / 60000.0
         load_r = m_dot_p / max(m_dot_g, 1e-6)
         dh_ref = pspec.specific_heat_J_kgK * max(100.0, pspec.melting_temp_C - 25.0) + pspec.latent_heat_J_kg
@@ -2835,7 +3137,7 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         l_fac = float(np.clip(1.0 / (1.0 + 0.85 * pi_e + 0.12 * load_r), 0.55, 1.0))
         h0_mj = (exit_0["h_bar0_J_kg"] * 1e-6) * l_fac
 
-        z_grid_fast = np.linspace(0.0, max(dist_mm * 1.15, 140.0), 97)
+        z_grid_fast = np.linspace(0.0, dist_mm, 97)
         idx_imp = int(np.argmin(np.abs(z_grid_fast - dist_mm)))
         inj_a = 0.25 * math.pi * ((float(feed_cfg.get("inj_id_mm", 1.8)) * 1e-3) ** 2)
         v_cg = (car_q * 1e-3 / 60.0) / max(inj_a, 1e-8)
@@ -2876,7 +3178,7 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         cache[sig_key] = tup
         res_rows.append(tup)
 
-    arr = np.asarray(res_rows, dtype=float)
+    arr = np.asarray(res_rows, dtype=float).reshape((-1,len(MECHANISTIC_PRIOR_COLS)))
     for j, cname in enumerate(MECHANISTIC_PRIOR_COLS):
         out[cname] = arr[:, j]
 
@@ -2884,6 +3186,8 @@ def compute_mechanistic_priors(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         **check,
         "added_columns": list(MECHANISTIC_PRIOR_COLS),
         "unique_conditions": len(cache),
+        "invalid_rows":int((~np.isfinite(arr)).any(axis=1).sum()),
+        "scope":"送粉中位径等效模型。未算送丝先验。无材料列时默认 8YSZ，双弧无分路电压时用总电流等效。完整分段参数启用串联换热，其余按合并出口估算。",
     }
 
 
@@ -2913,6 +3217,8 @@ def trajectory_dataframe(sim: dict) -> pd.DataFrame:
         "粗粉d90熔融比例_%": np.round(t90["melt_fraction"] * 100.0, 2),
         "中位d50未熔核半径比_%": np.round(t50["core_ratio"] * 100.0, 2),
         "中位d50表面热流_MW_m2": np.round(t50["q_surf_MW_m2"], 2),
+        **{k+"_"+q: np.round(t[q],5) for k,t in sim["trajectories"].items()
+           for q in ("q_net_MW_m2","q_surf_MW_m2","q_evap_MW_m2","q_chem_MW_m2")},
         "中位d50前沿速度_um_ms": np.round(t50["v_front_um_ms"], 2),
         "中位d50相态代码": t50["state_codes"],
         "中位d50飞行时间_ms": np.round(t50["time_ms"], 4),

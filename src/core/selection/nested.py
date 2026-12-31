@@ -20,7 +20,7 @@ from ..metrics import CLF, REG, fold_loss
 from ..split import SplitPlan, SplitTable, make_split_table, plan_split
 from ..uncertainty import build_cvplus
 from . import stats
-from .tournament import Candidate, _fit_predict, decide, evaluate
+from .tournament import Candidate, _fit_predict, _tune_params, decide, evaluate
 
 
 def _ensemble_members(decision, results, max_members=3, min_families=2):
@@ -63,9 +63,49 @@ def _inner_table(td_sub, policy, seed_fn, tag, outer_kind: str | None = None):
     return make_split_table(td_sub.groups, plan, td_sub.y)
 
 
+def fold_tournament(candidates, sub, itab, policy, seed, tie_mult, tune, timeout_s, check_stop=None):
+    """Selection, ranking and optional hyperparameter search see only a training partition."""
+    lookup = {c.cid:c for c in candidates if not c.tune}
+    res = {}
+    for key,c in lookup.items():
+        if check_stop:
+            check_stop()
+        res[key] = evaluate(c, sub, itab, seed, timeout_s=timeout_s)
+    if res and not any(a.status == "ok" and not a.manual for a in res.values()):
+        for result in res.values():
+            if result.status == "ok":
+                result.manual = False
+    decision = decide(res, itab.plan, sub.n, tie_mult)
+    if tune:
+        sel = policy["selection"]
+        for cid in decision.ranking[:int(sel["tune_top_k"])]:
+            c = lookup[cid]
+            if not c.spec.search_space:
+                continue
+            if check_stop:
+                check_stop()
+            tc = copy.copy(c)
+            tc.tune = True
+            lookup[tc.cid] = tc
+            res[tc.cid] = evaluate(tc,sub,itab,seed,timeout_s=timeout_s,
+                tune_cfg={"inner_folds":int(sel["tune_inner_folds"]), "max_configs":int(sel["tune_max_configs"])})
+        decision = decide(res, itab.plan, sub.n, tie_mult)
+    return lookup, res, decision
+
+
+def outer_prediction(c,view,tr,va,policy,seed):
+    params = c.params
+    if c.tune:
+        sel = policy["selection"]
+        params = _tune_params(c,view,tr,seed,0,0,int(sel["tune_inner_folds"]),int(sel["tune_max_configs"]))
+        if params is None:
+            raise ValueError("外层训练样本不足或调参失败，不能评估调参模型。")
+    return _fit_predict(c,view,tr,va,seed("fit",c.cid),params=params)[0]
+
+
 def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10,
               tie_mult=1.0, ens_cfg=None, progress=None, timeout_s: float = 1e9,
-              load_fold_cb=None, save_fold_cb=None, check_stop=None) -> dict:
+              load_fold_cb=None, save_fold_cb=None, check_stop=None, prepare_fold=None, tune=False) -> dict:
     outer = table.splits(0)
     n_outer = len(outer)
     N = td.n
@@ -75,7 +115,7 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
     lo = np.full(N, np.nan)
     hi = np.full(N, np.nan)
     chosen, ens_used, champ_losses, ens_losses = [], [], [], []
-    cmap = {c.cid: c for c in cands}
+    audit = []
     for k, (tr, va) in enumerate(outer):
         if check_stop:
             check_stop()
@@ -84,6 +124,7 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
         saved = load_fold_cb(k) if load_fold_cb else None
         if saved is not None:
             if not saved.get("skipped"):
+                audit.append(saved.get("audit", {}))
                 chosen.append(saved["champ"])
                 oof_champ[va] = np.asarray(saved["p_champ"], float)
                 oof_ens[va] = np.asarray(saved["p_ens"], float)
@@ -101,27 +142,32 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
             if save_fold_cb:
                 save_fold_cb(k, {"skipped": True})
             continue
-        res = {}
-        for c in cands:
-            if check_stop:
-                check_stop()
-            res[c.cid] = evaluate(c, sub, itab, lambda *a, _k=k: seed_fn("nested", _k, *a),
-                                  timeout_s=timeout_s)
+        view, options = prepare_fold(td,tr,itab) if prepare_fold else (td,cands)
+        sub = view.subset(tr)
+        def fold_seed(*a):
+            return seed_fn("nested", k, *a)
         try:
-            dec = decide(res, itab.plan, sub.n, tie_mult)
+            if not options:
+                raise ValueError("训练折无候选模型")
+            cmap,res,dec = fold_tournament(options, sub, itab, policy, fold_seed, tie_mult,
+                                             tune, timeout_s, check_stop)
+            champ = dec.champion
+            p = outer_prediction(cmap[champ],view,tr,va,policy,fold_seed)
         except ValueError:
             if save_fold_cb:
                 save_fold_cb(k, {"skipped": True})
             continue
-        champ = dec.champion
+        record = {"fold":k, "n_train":len(tr), "n_test":len(va), "inputs":view.num+view.cat,
+                  "reselected":True, "searched":[cid for cid,c in cmap.items() if c.tune],
+                  "selected":champ, "shared_groups":len(set(td.groups[tr]) & set(td.groups[va]))}
+        audit.append(record)
         chosen.append(champ)
-        p, s, _, _ = _fit_predict(cmap[champ], td, tr, va, seed_fn("nested_final", k, champ))
         oof_champ[va] = p
         closs = fold_loss(task, td.y[va], p)
         champ_losses.append(closs)
         members = _ensemble_members(dec, res, **(ens_cfg or {}))
         if members:
-            ps = [p if m == champ else _fit_predict(cmap[m], td, tr, va, seed_fn("nested_final", k, m))[0]
+            ps = [p if m == champ else outer_prediction(cmap[m], view, tr, va, policy, fold_seed)
                   for m in members]
             pe = np.mean(ps, axis=0)
             ens_used.append(members)
@@ -136,11 +182,12 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
             ires = res[champ]
             fold_models, fold_of, std_fns = [], np.empty(len(tr), dtype=int), []
             for j, (itr, iva) in enumerate(itab.splits(0)):
-                est, _ = M.build(cmap[champ].spec, task, td.num, td.cat, seed_fn("nested", k, "model", champ, 0, j),
-                                 params=cmap[champ].params, monotone=cmap[champ].monotone,
+                est, _ = M.build(cmap[champ].spec, task, view.num, view.cat, seed_fn("nested", k, "model", champ, 0, j),
+                                 params=(ires.fold_params[j] if cmap[champ].tune else cmap[champ].params), monotone=cmap[champ].monotone,
                                  log_target=cmap[champ].log_target)
                 M.fit(est, sub.X.iloc[itr], sub.y[itr],
-                      None if sub.sample_weight is None else sub.sample_weight[itr], cmap[champ].spec)
+                      None if sub.sample_weight is None else sub.sample_weight[itr], cmap[champ].spec,
+                      sigma=None if sub.sigma is None else sub.sigma[itr])
                 fold_models.append(est)
                 fold_of[iva] = j
                 if ires.std is not None:
@@ -148,11 +195,30 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
             cvp = build_cvplus(fold_models, fold_of, sub.y, ires.oof[0], alpha,
                                ires.std[0] if ires.std is not None else None,
                                std_fns if ires.std is not None else None)
-            l_va, h_va, _ = cvp.interval(td.X.iloc[va])
+            l_va, h_va, _ = cvp.interval(view.X.iloc[va])
             lo[va], hi[va] = l_va, h_va
             del fold_models, std_fns, cvp
+        elif task == CLF:
+            # 归纳保形预测集（Inductive/Split Conformal Classification）：由内层折外真实类概率分位数检验外层覆盖率
+            ires = res[champ]
+            p_in = np.asarray(ires.oof[0], float)
+            y_in = np.asarray(sub.y, int)
+            valid_in = (y_in >= 0) & (y_in < p_in.shape[1]) & np.isfinite(p_in).all(axis=1)
+            if valid_in.sum() >= 3:
+                scores_in = 1.0 - p_in[valid_in, y_in[valid_in]]
+                n_in = int(valid_in.sum())
+                q_lv = min(1.0, np.ceil((n_in + 1) * (1.0 - alpha)) / n_in)
+                q_hat = float(np.quantile(scores_in, q_lv))
+                p_out_va = np.asarray(p, float)
+                y_va = np.asarray(td.y[va], int)
+                scores_va = 1.0 - p_out_va[np.arange(len(y_va)), y_va]
+                set_sz = np.sum((1.0 - p_out_va) <= q_hat + 1e-12, axis=1).astype(float)
+                # 复用 lo/hi 存储保形集命中标记（lo <= 0 <= hi 代表命中）与预测集大小
+                lo[va] = np.where(scores_va <= q_hat + 1e-12, 0.0, 1.0)
+                hi[va] = set_sz
+                l_va, h_va = lo[va], hi[va]
         if save_fold_cb:
-            save_fold_cb(k, {"skipped": False, "champ": champ, "members": members,
+            save_fold_cb(k, {"skipped": False, "audit":record, "champ": champ, "members": members,
                              "p_champ": np.asarray(p, float).tolist(),
                              "p_ens": np.asarray(pe, float).tolist(),
                              "champ_loss": float(closs), "ens_loss": float(eloss),
@@ -161,11 +227,12 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
         del res
         gc.collect()
     ok = ~np.isnan(oof_champ) if task == REG else ~np.isnan(oof_champ).any(axis=1)
-    if not ok.any():
-        return {"done": False}
+    if not ok.all() or not np.isfinite(oof_champ).all():
+        return {"done": False,"complete":False,"n_valid":int(ok.sum()),"n":int(N),"fold_audit":audit,
+                "reason":"外层存在缺失预测，暂停发布汇总分数。"}
     from ..metrics import clf_metrics, reg_metrics
     f = reg_metrics if task == REG else clf_metrics
-    out = {"done": True, "metrics": f(td.y[ok], oof_champ[ok]), "chosen": chosen,
+    out = {"done": True, "complete":True,"n":int(N),"fold_audit":audit, "metrics": f(td.y[ok], oof_champ[ok]), "chosen": chosen,
            "chosen_summary": {c: chosen.count(c) for c in sorted(set(chosen))},
            "fold_losses": champ_losses, "oof": oof_champ}
     d = np.asarray(ens_losses) - np.asarray(champ_losses)
@@ -176,9 +243,34 @@ def nested_cv(cands: list, td, table: SplitTable, policy, seed_fn, *, alpha=0.10
                        "se": se, "metrics": f(td.y[ok], oof_ens[ok]) if len(ens_used) else None,
                        "adopt": bool(len(ens_used) and np.isfinite(se) and se > 0 and -d.mean() >= se)}
     if task == REG:
-        m = ok & ~np.isnan(lo)
+        m = ok & np.isfinite(lo) & np.isfinite(hi) & (lo<=hi)
         from ..uncertainty import coverage
-        out["coverage"] = coverage(lo[m], hi[m], td.y[m]) if m.any() else None
+        out["coverage"] = coverage(lo[m], hi[m], td.y[m]) if m.all() else None
+        out["interval_n_valid"] = int(m.sum())
+        if m.all():
+            hits = (lo <= td.y) & (td.y <= hi)
+            group_h = [hits[td.groups==g] for g in np.unique(td.groups)]
+            out["group_coverage"] = {"n_groups":len(group_h),
+                "mean_group_coverage":float(np.mean([h.mean() for h in group_h])),
+                "all_samples_covered":int(sum(h.all() for h in group_h))}
+    elif task == CLF:
+        valid_c = np.isfinite(lo) & np.isfinite(hi)
+        if valid_c.all() and len(lo) > 0:
+            hits = lo <= 0.5
+            out["coverage"] = {
+                "coverage": float(np.mean(hits)),
+                "hits": int(np.sum(hits)),
+                "n": int(len(hits)),
+                "mean_width": float(np.mean(hi)),
+                "median_width": float(np.median(hi)),
+            }
+            group_h = [hits[td.groups == g] for g in np.unique(td.groups)]
+            out["group_coverage"] = {
+                "n_groups": len(group_h),
+                "mean_group_coverage": float(np.mean([h.mean() for h in group_h])),
+                "all_samples_covered": int(sum(h.all() for h in group_h)),
+            }
+
     return out
 
 

@@ -219,11 +219,44 @@ def forbidden_words() -> list:
 # 双阳极演示与拉瓦尔喷管领域的列：内置显示名（工作区 ledger/figure_labels.yaml 中的设置优先）
 DEFAULT_NAMES = {
     "arc_current_A": {"zh": "弧电流", "en": "Arc current"},
+    "arc_voltage_V": {"zh": "弧电压", "en": "Arc voltage"},
+    "anode1_current_A": {"zh": "一级阳极电流", "en": "Anode 1 current"},
+    "anode2_current_A": {"zh": "二级阳极电流", "en": "Anode 2 current"},
+    "anode1_voltage_V": {"zh": "一级阳极电压", "en": "Anode 1 voltage"},
+    "anode2_voltage_V": {"zh": "二级阳极电压", "en": "Anode 2 voltage"},
+    "anode1_efficiency": {"zh": "一级入气效率", "en": "Anode 1 efficiency", "unit": ""},
+    "anode2_efficiency": {"zh": "二级入气效率", "en": "Anode 2 efficiency", "unit": ""},
+    "anode_spacing_mm": {"zh": "阳极间距", "en": "Anode spacing"},
+    "nozzle_throat_mm": {"zh": "一级喉径", "en": "Primary throat diameter"},
+    "secondary_throat_mm": {"zh": "二级喉径", "en": "Secondary throat diameter"},
+    "nozzle_exit_mm": {"zh": "喷嘴出口直径", "en": "Nozzle exit diameter"},
+    "secondary_laval_length_mm": {"zh": "二级拉瓦尔段长度", "en": "Secondary Laval length"},
+    "channel_wall_K": {"zh": "通道壁温", "en": "Channel wall temperature"},
+    "channel_htc_W_m2K": {"zh": "通道壁面换热系数", "en": "Channel wall HTC", "unit": "W/(m²·K)"},
+    "powder_injection_angle_deg": {"zh": "送粉注入角", "en": "Powder injection angle"},
+    "powder_feed_g_min": {"zh": "送粉速率", "en": "Powder feed rate"},
+    "carrier_gas_slpm": {"zh": "载气流量", "en": "Carrier gas flow"},
+    "traverse_speed_mm_s": {"zh": "喷枪横移速度", "en": "Traverse speed"},
+    "substrate_temperature_C": {"zh": "基体预热温度", "en": "Substrate temperature"},
+    "powder_d10_um": {"zh": "粉末细径 d10", "en": "Powder d10"},
+    "powder_d50_um": {"zh": "粉末中位粒径 d50", "en": "Powder d50"},
+    "powder_d90_um": {"zh": "粉末粗径 d90", "en": "Powder d90"},
     "spray_distance_mm": {"zh": "喷涂距离", "en": "Spray distance"},
-    "Ar_flow_slpm": {"zh": "Ar 流量", "en": "Ar flow rate"},
-    "H2_flow_slpm": {"zh": "H₂ 流量", "en": "H₂ flow rate"},
+    "standoff_distance_mm": {"zh": "喷涂距离", "en": "Standoff distance"},
+    "Ar_flow_slpm": {"zh": "Ar 主气流量", "en": "Ar flow rate"},
+    "H2_flow_slpm": {"zh": "H₂ 辅气流量", "en": "H₂ flow rate"},
     "particle_temperature_C": {"zh": "粒子温度", "en": "Particle temperature"},
     "particle_velocity_m_s": {"zh": "粒子速度", "en": "Particle velocity"},
+    "melting_fraction_pct": {"zh": "熔融比例", "en": "Melting fraction"},
+    "spread_factor": {"zh": "扁平铺展比", "en": "Spread factor", "unit": ""},
+    "unmelted_particle_pct": {"zh": "未熔颗粒比例", "en": "Unmelted particle fraction"},
+    "porosity_pct": {"zh": "涂层孔隙率", "en": "Coating porosity"},
+    "bond_strength_MPa": {"zh": "结合强度", "en": "Bond strength"},
+    "coating_thickness_um": {"zh": "涂层厚度", "en": "Coating thickness"},
+    "residual_stress_MPa": {"zh": "残余应力", "en": "Residual stress"},
+    "alpha_gamma_ratio": {"zh": "α/γ 相比例", "en": "α/γ phase ratio", "unit": ""},
+    "hardness_HV": {"zh": "显微硬度", "en": "Microhardness", "unit": "HV"},
+    "thermal_conductivity_W_mK": {"zh": "涂层热导率", "en": "Thermal conductivity", "unit": "W/(m·K)"},
     "r_out_mm": {"zh": "出口半径", "en": "Exit radius", "unit": "mm"},
     "P0_MPa": {"zh": "入口总压", "en": "Inlet total pressure", "unit": "MPa"},
     "mdot_kg_s": {"zh": "质量流量", "en": "Mass flow rate", "unit": "kg/s"},
@@ -1108,15 +1141,20 @@ def build_result_package(run_dir: str | Path, preset: str = "nature", workspace=
     (pkg / "出图日志.md").write_text(flog.markdown(), encoding="utf-8")
     (pkg / "figure_log.json").write_text(json.dumps(flog.rows, ensure_ascii=False, indent=1), encoding="utf-8")
     _p(0.92, "写模型卡、方法段落与源数据表")
-    pk = {t: r.get("package") for t, r in results.items() if r.get("package")}
-    (pkg / "model_card.md").write_text(model_card(man, results, None, pk), encoding="utf-8")
+    from .core import gates as GT
+    results_eff = {}
+    for _t, _r in results.items():
+        _t_ov = [g for (tt, g) in ov if tt == _t]
+        results_eff[_t] = {**_r, "grade": GT.effective_grade(_r, _t_ov)} if _t_ov else _r
+    pk = {t: r.get("package") for t, r in results_eff.items() if r.get("package")}
+    (pkg / "model_card.md").write_text(model_card(man, results_eff, None, pk), encoding="utf-8")
     shutil.copy2(run_dir / "run_manifest.json", pkg / "run_manifest.json")
     if (run_dir / "decision_log.jsonl").exists():
         shutil.copy2(run_dir / "decision_log.jsonl", pkg / "decision_log.jsonl")
     if (run_dir / "doctor_report.md").exists():
         shutil.copy2(run_dir / "doctor_report.md", pkg / "doctor_report.md")
-    (pkg / "methods_zh.md").write_text(methods(man, results, "zh"), encoding="utf-8")
-    (pkg / "methods_en.md").write_text(methods(man, results, "en"), encoding="utf-8")
+    (pkg / "methods_zh.md").write_text(methods(man, results_eff, "zh"), encoding="utf-8")
+    (pkg / "methods_en.md").write_text(methods(man, results_eff, "en"), encoding="utf-8")
     with pd.ExcelWriter(pkg / "source_data.xlsx", engine="openpyxl") as w:
         used_sheets: set[str] = set()
 

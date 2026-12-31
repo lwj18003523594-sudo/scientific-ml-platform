@@ -259,7 +259,7 @@ def hero(animate: bool = True) -> None:
     # 用 div 而不是 p：markdown 容器里 p 的正文字号规则优先级更高，会把 Display 压成正文字号
     cls = "mlp-hero" + ("" if animate else " mlp-static")
     st.markdown(
-        f'<section class="{cls}"><div class="mlp-eyebrow">SCIENTIFIC MACHINE LEARNING</div>'
+        f'<section class="{cls}"><div class="mlp-eyebrow">双阳极喷涂物理演化 · 科研机器学习工作台</div>'
         f'<div class="mlp-display" role="heading" aria-level="1">{_E(text("hero_title"))}</div>'
         f'<div class="mlp-lead">{_E(text("hero_sub"))}</div>{svg}</section>',
         unsafe_allow_html=True,
@@ -520,10 +520,10 @@ def table(df, key: str | None = None, select: bool = False, height: int | None =
                 continue
             vals = col.dropna()
             if len(vals) and all(isinstance(v, numbers.Real) and not isinstance(v, (bool, np.bool_)) for v in vals):
-                data.iloc[:, idx] = [("—" if pd.isna(v) else f"{v:.10g}") for v in col]
+                data.isetitem(idx, [("—" if pd.isna(v) else f"{v:.10g}") for v in col])
                 cfg.setdefault(c, st.column_config.TextColumn(alignment="right"))
             else:
-                data.iloc[:, idx] = col.astype(object).where(col.notna(), "—")
+                data.isetitem(idx, col.astype(object).where(col.notna(), "—"))
         args["column_config"] = cfg
     if n > 20 and not select:
         with st.expander(f"共 {n} 行，展开查看"):
@@ -642,14 +642,15 @@ def spray_animation(sim: dict, dark: bool = False) -> None:
     n_tot = len(sim["z_mm"])
     idx_L = int(sim["idx_impact"])
     # 采样包含精确撞击截面 idx_impact，确保 z = L_mm 处 Tab ③ 与 Tab ④ 数值 100% 同源无插值偏差（X-1 / I-7）
-    idxs = sorted(set(range(0, n_tot, 2)) | {idx_L, n_tot - 1})
-    z_sub = [round(float(sim["z_mm"][i]), 2) for i in idxs]
+    idxs = range(idx_L+1)
+    z_sub = [float(sim["z_mm"][i]) for i in idxs]
 
     traj_payload = {}
     for k in ("d10", "d50", "d90"):
         tr = sim["trajectories"][k]
         tr_prof = tr.get("Tr_profile_C")
         traj_payload[k] = {
+            "diam": [round(float(tr["diameter_um"][i]),4) for i in idxs],
             "Tp": [round(float(tr["Tp_C"][i]), 1) for i in idxs],
             "Tsurf": [round(float(tr["Tp_surf_C"][i]), 1) for i in idxs],
             "Tcore": [round(float(tr["Tp_core_C"][i]), 1) for i in idxs],
@@ -669,10 +670,10 @@ def spray_animation(sim: dict, dark: bool = False) -> None:
             "crust": [round(float(tr.get("crust_ratio", np.zeros(n_tot))[i]), 3) for i in idxs],
             "deg": [round(float(tr["deg_fraction"][i]), 3) for i in idxs],
             "fox": [round(float(tr.get("oxide_fraction", np.zeros(n_tot))[i]), 4) for i in idxs],
-            "q_MW": [round(float(tr.get("q_surf_MW_m2", np.zeros(n_tot))[i]), 2) for i in idxs],
+            "q_MW": [round(float(tr.get("q_net_MW_m2", np.zeros(n_tot))[i]), 2) for i in idxs],
             "vi": [round(float(tr.get("v_front_um_ms", np.zeros(n_tot))[i]), 2) for i in idxs],
             "sc": [str(tr.get("state_codes", ["S0"] * n_tot)[i]) for i in idxs],
-            "t_ms": [round(float(tr["time_ms"][i]), 3) for i in idxs],
+            "t_ms": [round(float(tr["time_ms"][i]), 7) for i in idxs],
         }
     imp_payload = {}
     for k in ("d10", "d50", "d90"):
@@ -706,6 +707,8 @@ def spray_animation(sim: dict, dark: bool = False) -> None:
             "Tint_C": im.get("interface_temp_C", sim["substrate_temp_C"]),
             "Tmin_c_C": im.get("contact_temp_min_C", sim["substrate_temp_C"]),
             "bonded": bool(im.get("is_bonded", True)),
+            "unresolved": bool(im.get("unresolved")),
+            "deposits": im["deposition_possible"],
             "hits": bool(tr_k.get("hits_substrate", True)),
             "stokes": tr_k.get("stokes_impaction", 5.0),
             "regime": im["splat_regime"],
@@ -744,8 +747,14 @@ def spray_animation(sim: dict, dark: bool = False) -> None:
         "feed_mode": sim["feeding"]["key"],
         "is_wire": bool(sim.get("is_wire", False)),
         "wire_info": sim.get("wire_info"),
+        "stages": pl.get("stage_balance"),
         "torch_label": sim["torch"]["label"],
-        "win": list(ct["recommended_distance_window_mm"]),
+        "torch_key":sim["torch"]["key"],
+        "arch":sim["torch"]["arch"],
+        "z_start":sim["feeding"]["z0_mm"],
+        "bore":sim["torch"]["nozzle_mm"],
+        "binder":sim["powder"]["category"]=="金属陶瓷",
+        "win": None if ct.get("screen_blocked") else ct["recommended_distance_window_mm"],
         "win_note": ct.get("window_note", "normal"),
         "z_mm": z_sub,
         "traj": traj_payload,
@@ -761,13 +770,14 @@ def spray_animation(sim: dict, dark: bool = False) -> None:
         .replace("__ACCENT__", pal["brand-blue"])
         .replace("__ACCENT_SOFT__", pal["mist-soft"])
         .replace("__ACCENT_TEXT__", pal["brand-blue-text"])
-        .replace("__SIM_JSON__", json.dumps(payload, ensure_ascii=False))
+        .replace("__SIM_JSON__", json.dumps(payload, ensure_ascii=False).replace("<",r"\u003c"))
     )
-    if hasattr(st, "iframe"):
-        st.iframe(doc, height=718)
-    else:
-        import streamlit.components.v1 as stc
-        stc.html(doc, height=718, scrolling=False)
+    with st.container(key="spray_stage"):
+        if hasattr(st, "iframe"):
+            st.iframe(doc, height=718)
+        else:
+            import streamlit.components.v1 as stc
+            stc.html(doc, height=718, scrolling=True)
 
 
 def brand(version: str | None = None) -> None:

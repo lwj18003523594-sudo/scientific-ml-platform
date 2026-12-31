@@ -4,9 +4,16 @@ set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-# 自动清除 Gatekeeper 隔离标记
+# 自动清除 Gatekeeper 隔离标记（避免首次下载解压后内置 uv 被系统拦截）
 xattr -cr "$ROOT" 2>/dev/null || true
 
+# 离线加载已经核对过的本机权重
+export HF_HUB_OFFLINE=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_TELEMETRY=1
+export TABPFN_DISABLE_AUTO_DOWNLOAD=1 TABPFN_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 TRANSFORMERS_OFFLINE=1
+unset MLP_WORKSPACE
+# 将字体缓存留在本安装内，避免桌面预检被全局字体索引阻塞。
+export MPLCONFIGDIR="$ROOT/outputs/mplcache"
+mkdir -p "$MPLCONFIGDIR"
 # 若首次运行尚未建立 .venv_mac，自动调用内置 uv 免预装部署
 if [ ! -x "$ROOT/.venv_mac/bin/python" ] || [ ! -f "$ROOT/.venv_mac/.mlp_ready" ]; then
   /bin/bash "$ROOT/scripts/bootstrap_mac.sh"

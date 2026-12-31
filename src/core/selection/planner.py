@@ -163,6 +163,8 @@ def plan_candidates(td, tier: str, policy, *, profile: dict, uses_uncertainty: b
     # ---- S4 能力硬过滤 ----
     cands = []
     max_tier_t1 = int(st["t1_max_complexity"])
+    wide_drop = set(P.get("wide_drop") or []) if wide else set()
+    manual_set = set(manual or []) | set(profile.get("explicit_models", []))
     for cid, (key, reason, log) in chosen.items():
         spec = keys_in_zoo.get(key)
         entry = {"key": key, "cid": cid, "reason": reason, "in": False, "why_out": ""}
@@ -170,12 +172,16 @@ def plan_candidates(td, tier: str, policy, *, profile: dict, uses_uncertainty: b
             entry["why_out"] = "模型库中没有该模型（插件未安装或加载失败）"
         elif task not in spec.tasks:
             entry["why_out"] = f"不支持{'回归' if task == 'regression' else '分类'}任务"
+        elif key in wide_drop and key not in manual_set:
+            entry["why_out"] = f"特征数 p = {profile['p']} 超过样品数的 1/3（宽表），按策略剔除高维距离退化敏感的 {key}"
         elif spec.experimental and not expert_experimental:
             entry["why_out"] = "实验插件，默认关闭（仅专家模式可开启）"
         elif spec.network:
             entry["why_out"] = "运行时需要联网，不允许进入正式池"
         elif not zoo.available(key):
             entry["why_out"] = zoo.status(key)[1]
+        elif spec.is_foundation and not profile.get("hardware",{}).get("gpu") and key not in (manual or []) and key not in profile.get("explicit_models",[]):
+            entry["why_out"] = "本机采用 CPU 推理，多折训练耗时较长。可在专家手动模式指定此基础模型。"
         elif "physics" in spec.capabilities and not profile.get("n_pinn_rules"):
             entry["why_out"] = ("该目标没有已启用的物理方程项（单调 / 凹凸 / 微分方程），PINN 会退化为普通神经网络，不上场；"
                                 "在 config/pinn/physics.yaml 中声明并启用（enabled: true）后自动上场")

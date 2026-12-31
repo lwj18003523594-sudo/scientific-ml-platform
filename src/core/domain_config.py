@@ -109,7 +109,7 @@ def load_domain(name: str = "generic", *, path: str | Path | None = None) -> Dom
     if path is not None and Path(path).is_file():
         p = Path(path)
     else:
-        key = ALIASES.get(name, name)
+        key = ALIASES.get(name,str(name).removesuffix("-thermal-spray"))
         p = DOMAINS / f"{key}.yaml"
         if not p.exists():
             raise FileNotFoundError(f"E-CFG-001：领域配置 {p} 不存在（可选：{sorted(x.stem for x in DOMAINS.glob('*.yaml'))}）")

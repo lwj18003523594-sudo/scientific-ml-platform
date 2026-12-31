@@ -89,8 +89,10 @@ def migrate_v21(trust_v21_models: bool = False, workspace=None, rerun_targets: i
         L.append(f"⑥ 旧模型（已补签 {info.id}，来源「V2.1 迁移（首次信任）」）与兼容重训模型在训练数据前 50 行上的预测："
                  f"最大相对差 {worst:.2e}" + ("（一、二级逐值一致；三级 GP 的差异来自演示数据 xlsx 重建时 CSV 只保留 6 位小数，见 Q-001）"
                                              if worst > 1e-9 else "（逐值一致）"))
+    elif not old.exists():
+        L.append("⑥ V2.1 迁移（首次信任）未执行。未找到 latest_chain.joblib，仅对演示数据重训，未加载或补签旧模型，无法比较旧模型预测。")
     else:
-        L.append("⑥ 旧模型未补签（未确认来源）：保持原文件，不加载")
+        L.append("⑥ V2.1 迁移（首次信任）未执行。尚未确认旧模型来源，保留原文件，不加载或补签。")
     L.append("⑦ 图的 CSV 源数据：V2.1 输出目录 outputs/ 中的论文图源数据保留；V3 结果包另行生成（01_过程图/*.csv、02_结果图/*.csv）")
     for name in ("latest_manifest.json", "calibration.json", "training_domain.json"):
         p = ROOT / "models" / name

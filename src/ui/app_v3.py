@@ -49,6 +49,7 @@ NOVICE = {
     "data": "② 数据",
     "train": "③ 训练",
     "predict": "④ 预测",
+    "results": "⑤ 结果",
 }
 EXPERT = {
     "start": "① 首页",

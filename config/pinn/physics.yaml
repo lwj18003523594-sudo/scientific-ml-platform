@@ -130,6 +130,64 @@ rules:
     enabled: false
     basis: 电流增大同步提升撞击前液相分数、熔体过热度（降低黏度）与撞击雷诺数/韦伯数，使扁平铺展比增大（未发生剧烈破碎飞溅前成立）。
 
+  # ---------------------------------------------------------------- 双阳极 DAPJet：两级电流与颗粒/涂层响应
+  - id: DAP-T-I1
+    target: particle_temperature_C
+    kind: monotone
+    x: anode1_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 一级主阳极电流增大提高一级电弧入气焓值与通道基底温度，在相同送粉位置下提升颗粒受热峰值温度（需在工艺窗口内确认流速缩短驻留时间的竞争效应）。
+  - id: DAP-T-I2
+    target: particle_temperature_C
+    kind: monotone
+    x: anode2_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 二级辅阳极电流增大直接向扩张段上游补充二次电弧热焓，抬升出口等离子体温度与颗粒撞击前温度。
+  - id: DAP-V-I1
+    target: particle_velocity_m_s
+    kind: monotone
+    x: anode1_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 一级电弧功率增加使上游气体升温膨胀、密度降低，提高进入二级喉道与出口的气流动量与颗粒曳力加速度。
+  - id: DAP-V-I2
+    target: particle_velocity_m_s
+    kind: monotone
+    x: anode2_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 二级电弧功率增加强化拉瓦尔段热膨胀加速，提高出口射流速度与颗粒撞击速度。
+  - id: DAP-MF-I1
+    target: melting_fraction_pct
+    kind: monotone
+    x: anode1_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 一级电流增大提升射流比焓与对流热流密度，促进颗粒球壳向心熔化（未达沸腾烧损区前成立）。
+  - id: DAP-MF-I2
+    target: melting_fraction_pct
+    kind: monotone
+    x: anode2_current_A
+    dir: 正
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 二级电流增大延长高温核心区长度并提高二次加热强度，使颗粒液相体积分数上升。
+  - id: DAP-POR-I2
+    target: porosity_pct
+    kind: monotone
+    x: anode2_current_A
+    dir: 负
+    evidence_level: empirical_hypothesis
+    enabled: false
+    basis: 在欠熔至适度全熔工艺区间内，提高二级阳极电流减少未熔颗粒回弹与层间孔洞，使涂层孔隙率下降（过热飞溅区除外，需研究者确认）。
+
   # ---------------------------------------------------------------- 方程写法示例（格式示例，不要直接启用）
   # 粒子速度沿喷涂距离按指数规律趋近某一速度（k、v_inf 可学习）：
   # - id: EX-EQ-1

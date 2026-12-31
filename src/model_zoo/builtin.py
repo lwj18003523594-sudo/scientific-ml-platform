@@ -108,7 +108,7 @@ def knn_clf(seed=42, *, params=None):
 
 def gp_reg(seed=42, *, params=None):
     k = ConstantKernel(1.0) * Matern(length_scale=1.0, nu=2.5) + WhiteKernel(1e-2)
-    return GaussianProcessRegressor(**_kw(dict(kernel=k, normalize_y=True, random_state=0,
+    return GaussianProcessRegressor(**_kw(dict(kernel=k, normalize_y=True, random_state=seed,
                                                n_restarts_optimizer=1), params))
 
 

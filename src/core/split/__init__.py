@@ -39,7 +39,7 @@ class SplitPlan:
         if self.kind == "blocked":
             return "样本不足，不做交叉验证"
         name = "分层分组" if self.kind == "stratified_group" else "分组"
-        return f"{self.n_folds} 折{name}交叉验证 × {self.n_repeats} 次重复（{self.n_groups} 个独立批次）"
+        return f"{self.n_folds} 折{name}交叉验证 × {self.n_repeats} 次重复（{self.n_groups} 个分组）"
 
 
 @dataclass

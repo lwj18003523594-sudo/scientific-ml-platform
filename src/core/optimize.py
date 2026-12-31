@@ -29,31 +29,49 @@ def _physical_input_feasible(df: pd.DataFrame) -> np.ndarray:
     """跨特征第一性原理与设备安全可行性掩码（仅当相关列同时存在时启用对应不等式）。"""
     ok = np.ones(len(df), dtype=bool)
     cols = set(df.columns)
+    positive = {"nozzle_exit_mm", "nozzle_throat_mm", "r_t1", "r_t2", "r_e1", "r_e2",
+                "arc_current_A", "anode1_current_A", "anode2_current_A", "power_kW",
+                "spray_distance_mm", "powder_d10_um", "powder_d50_um", "powder_d90_um",
+                "powder_feed_g_min", "wire_diameter_mm", "wire_feed_m_min"}
+    flows = {"Ar_flow_slpm", "H2_flow_slpm", "N2_flow_slpm", "He_flow_slpm"}
+    positive.update({"secondary_throat_mm","anode_spacing_mm","secondary_laval_length_mm",
+                     "anode1_voltage_V","anode2_voltage_V","anode1_efficiency","anode2_efficiency","channel_wall_K"})
+    flows.add("channel_htc_W_m2")
+    df=df.copy()
+    for name in (positive | flows) & cols:
+        v = pd.to_numeric(df[name], errors="coerce").to_numpy(float, na_value=np.nan)
+        df[name]=v
+        ok &= np.isfinite(v) & ((v > 0) if name in positive else (v >= 0))
+        if name in ("anode1_efficiency","anode2_efficiency"):
+            ok &= v<=1.
+    for first,second in [("nozzle_throat_mm","secondary_throat_mm"),("secondary_throat_mm","nozzle_exit_mm")]:
+        if {first,second}<=cols:
+            ok &= df[first].to_numpy()<=df[second].to_numpy()
     if {"nozzle_exit_mm", "nozzle_throat_mm"} <= cols:
         ok &= df["nozzle_exit_mm"].to_numpy(float) >= df["nozzle_throat_mm"].to_numpy(float)
+    if {"anode1_current_A", "anode2_current_A"} <= cols or {"H2_flow_slpm", "Ar_flow_slpm"} <= cols:
+        from .spray_screen import configured_limits
+        limits = configured_limits()
+        if limits is None:
+            return np.zeros(len(df), dtype=bool)
+        current_limit, gas_limit = limits
     if {"anode1_current_A", "anode2_current_A"} <= cols:
-        ok &= (df["anode1_current_A"].to_numpy(float) + df["anode2_current_A"].to_numpy(float)) <= 1300.0
+        ok &= (df["anode1_current_A"].to_numpy(float) + df["anode2_current_A"].to_numpy(float)) <= current_limit
     if {"powder_d10_um", "powder_d50_um"} <= cols:
         ok &= df["powder_d10_um"].to_numpy(float) <= df["powder_d50_um"].to_numpy(float)
     if {"powder_d50_um", "powder_d90_um"} <= cols:
         ok &= df["powder_d50_um"].to_numpy(float) <= df["powder_d90_um"].to_numpy(float)
     if {"H2_flow_slpm", "Ar_flow_slpm"} <= cols:
-        gas_ok = df["H2_flow_slpm"].to_numpy(float) <= 0.50 * df["Ar_flow_slpm"].to_numpy(float)
-        if np.any(ok & gas_ok):
-            ok &= gas_ok
+        gas_ok = df["H2_flow_slpm"].to_numpy(float) <= gas_limit * df["Ar_flow_slpm"].to_numpy(float)
+        ok &= gas_ok  # 当前工程筛查策略，不代表通用设备安全限值
     if {"r_t1", "r_e1", "r_t2", "r_e2"} <= cols:
         rt1 = df["r_t1"].to_numpy(float)
         re1 = df["r_e1"].to_numpy(float)
         rt2 = df["r_t2"].to_numpy(float)
         re2 = df["r_e2"].to_numpy(float)
         ok &= (rt2 >= rt1 - 1e-9) & (re1 >= rt1 - 1e-9) & (re2 >= rt2 - 1e-9)
-        if np.any(ok):
-            from .cae.isentropic import solve_dapjet_geometry
-            for idx in np.where(ok)[0]:
-                try:
-                    solve_dapjet_geometry(float(rt1[idx]), float(re1[idx]), float(rt2[idx]), float(re2[idx]))
-                except ValueError:
-                    ok[idx] = False
+        # This is only a geometric ordering check. No compressible-flow solver is bundled.
+        ok &= rt2 <= re1 + 1e-9
     return ok
 
 
@@ -71,7 +89,7 @@ def candidates(bounds: dict, existing: pd.DataFrame, n: int, seed: int, fixed: d
         out = pd.DataFrame(index=range(max(n, 0)))
         for k, v in (fixed or {}).items():
             out[k] = v
-        return out
+        return out.loc[_physical_input_feasible(out)].reset_index(drop=True)
     lo = np.array([bounds[c][0] for c in cols], float)
     hi = np.array([bounds[c][1] for c in cols], float)
     if existing is not None and len(existing):
@@ -91,8 +109,7 @@ def candidates(bounds: dict, existing: pd.DataFrame, n: int, seed: int, fixed: d
     for k, v in (fixed or {}).items():
         out[k] = v
     feas = _physical_input_feasible(out)
-    if np.any(feas):
-        out = out.loc[feas].reset_index(drop=True)
+    out = out.loc[feas].reset_index(drop=True)
     return out
 
 
@@ -123,6 +140,10 @@ def optimize(models: dict, objectives: dict, bounds: dict, existing: pd.DataFram
             float(obj[1])
             continue
         raise ValueError(f"不支持的优化方向：{t} -> {obj!r}")
+    if any(str((getattr(models[t],"manifest",None) or {}).get("grade","")).startswith("D") for t in objectives):
+        empty=pd.DataFrame()
+        return dict(candidates=empty,front=empty.copy(),recommend=empty.copy(),explore=empty.copy(),
+                    seed=seed,n_inside=0,n_total=0,blocked="D 级模型未通过验证")
     C = candidates(bounds, existing, n_candidates, seed, fixed)
     if constraints is not None and len(C):
         C = C[constraints(C)].reset_index(drop=True)
@@ -137,6 +158,8 @@ def optimize(models: dict, objectives: dict, bounds: dict, existing: pd.DataFram
         tab = pr["table"]
         preds[t] = tab
         st = tab["domain"].to_numpy()
+        if "shown" in tab:
+            phys_bad |= ~tab["shown"].to_numpy(bool)
         if "physics_status" in tab:
             phys_bad |= (tab["physics_status"].to_numpy() == "越出物理硬边界")
         status = st if status is None else np.where((status == "外推") | (st == "外推"), "外推",

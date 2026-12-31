@@ -30,8 +30,10 @@ def _model_cached(path: str, ws: str, sig):
 
 
 def _model(path: str, ws: str):
-    """模型包按文件签名缓存：包被重新导出后自动换新（V3.0 只按路径缓存，会一直用旧模型）。"""
-    return _model_cached(path, ws, K.file_sig(path))
+    """模型包按文件签名与账本放行签名缓存：包重导出或研究者签字放行后自动换新。"""
+    from pathlib import Path
+    led_sig = K.file_sig(Path(ws) / "ledger" / "ledger.sqlite") if ws else None
+    return _model_cached(path, ws, (K.file_sig(path), led_sig))
 
 
 def render(expert: bool = False):
@@ -68,10 +70,9 @@ def render(expert: bool = False):
     C.page_header(
         "预测",
         "拖动工艺参数滑块实时查看数据模型预测值与 90% 预测区间；也可切换至上方「喷涂物理演化」查看加热、熔化、飞行与铺展全过程。",
-        eyebrow="REAL-TIME PREDICTION & 90% INTERVAL",
     )
     if not pk:
-        if C.empty_state("还没有可用的数据模型。可先上传数据完成一次训练，或直接点击上方「喷涂物理演化」推演 19 种粉末的受热熔化与铺展过程。", "开始分析", "pred_empty_go"):
+        if C.empty_state("还没有可用的数据模型。可先上传数据完成一次训练，或直接点击上方「喷涂物理演化」推演多种粉末的受热熔化与铺展过程。", "开始分析", "pred_empty_go"):
             K.ml_set(flow={"step": 0})
             K.go("start")
         return
@@ -110,6 +111,12 @@ def _panel(path: str, tgt: str, rid: str):
     except Exception as e:  # noqa: BLE001 —— 签名不符、库版本不符等（内核给出带错误码的原因）
         C.notice("这个模型包没有加载。", str(e)[:300], "到「结果」重新导出结果包后再试。", "stop")
         return
+    grade=str(lm.manifest.get("grade") or "未评级")
+    if grade.startswith("D"):
+        st.warning("D 级模型尚未通过验证。请先检查结果报告，暂停预测与实验推荐。")
+        return
+    st.caption("模型等级 "+grade+" · "+("演示数据，请勿用于实验。" if lm.manifest.get("is_demo") else
+              ("只作趋势探索。" if grade.startswith("C") else "独立实测后再用于定量分析。")))
     rng = lm.training_ranges()
     row = {}
     tag = hashlib.sha1(f"{rid}|{tgt}".encode()).hexdigest()[:8]     # 换一次分析，滑块范围不同，键也要不同
@@ -120,7 +127,7 @@ def _panel(path: str, tgt: str, rid: str):
             with ch_l:
                 C.heading("工艺与结构输入参数")
             with ch_r:
-                if C.secondary("恢复训练域中位默认值", f"pred_reset_{tag}", icon=":material/restart_alt:", width="stretch"):
+                if C.secondary("重置到范围中点", f"pred_reset_{tag}", icon=":material/restart_alt:", width="stretch"):
                     for rc, (rlo, rhi) in rng.items():
                         _, _, _, rdef = _slider_spec(float(rlo), float(rhi))
                         rk = f"sl_{tag}_{rc}"
@@ -184,7 +191,12 @@ def _panel(path: str, tgt: str, rid: str):
             try:
                 bdf = pd.read_excel(b_up) if b_up.name.lower().endswith((".xlsx", ".xls")) else pd.read_csv(b_up)
                 bres = lm.predict(bdf)
-                btab = pd.concat([bdf.reset_index(drop=True), bres["table"].reset_index(drop=True)], axis=1)
+                tab0=bres["table"].reset_index(drop=True)
+                if set(tab0.columns)&set(bdf.columns):
+                    raise ValueError("输入中有与预测结果重名的列，请先移除或更名。")
+                btab = pd.concat([bdf.reset_index(drop=True), tab0], axis=1)
+                btab["模型等级"]=grade
+                btab["演示数据"]=bool(lm.manifest.get("is_demo"))
                 C.table(K.rename_df_for_display(btab.head(100)), key=f"batch_pred_tbl_{tag}")
                 bbuf = io.BytesIO()
                 btab.to_excel(bbuf, index=False)
@@ -192,7 +204,7 @@ def _panel(path: str, tgt: str, rid: str):
                     f"下载批量预测结果（共 {len(btab)} 行）",
                     bbuf.getvalue(),
                     file_name=f"批量预测_{tgt}_{rid}.xlsx",
-                    key=f"batch_pred_dl_{tag}",
+                    key=f"batch_pred_dl_{tag}", on_click="ignore",
                     icon=":material/download:",
                 )
             except Exception as exc:  # noqa: BLE001
@@ -269,6 +281,12 @@ def render_optimize(expert: bool = True):
                  "到「结果」重新导出结果包，或选择另一次分析。", "warn")
         return
     models = {p["target"]: _model(path, str(K.workspace().root)) for p, path in mine}
+    rejected=[k for k,m in models.items() if str(m.manifest.get("grade","")).startswith("D")]
+    if rejected:
+        st.warning("以下 D 级目标不参与逆向推荐　"+"、".join(rejected))
+        models={k:v for k,v in models.items() if k not in rejected}
+        if not models:
+            return
     forb_opt: set[str] = set()
     for m_chk in models.values():
         dom_id = (m_chk.manifest or {}).get("domain")
@@ -332,21 +350,35 @@ def render_optimize(expert: bool = True):
                 picked_c = st.segmented_control(f"固定「{K.col_label(c)}」", lv, default=lv[0],
                                                 format_func=K.cat_value_label, key=f"opt_cat_{rid}_{c}", required=True)
                 cat_fixed[c] = picked_c if picked_c in lv else lv[0]
-    res = st.session_state.get(f"opt_res_{rid}")
+        preview=any(reg_models[t].manifest.get("is_demo") or
+                    not str(reg_models[t].manifest.get("grade","")).startswith(("A","B")) for t in objs)
+        if preview:
+            st.warning("演示、未评级或 C 级模型。以下仅作流程预览，不得作为实验任务单。")
+        fixed_geometry={"nozzle_throat_mm","nozzle_exit_mm","secondary_laval_length_mm","anode_spacing_mm","powder_injection_angle_deg"}
+        bounds={}
+        for t in objs:
+            for c,(a,b) in reg_models[t].training_ranges().items():
+                lower,upper=bounds.get(c,(float(a),float(b)))
+                bounds[c]=(max(float(a),lower),min(float(b),upper))
+                if bounds[c][0]>bounds[c][1]:
+                    st.warning("目标间没有共同输入范围　"+c)
+                    return
+        if fixed_geometry.intersection(bounds):
+            st.caption("以下结构量固定。初值取训练范围中点，请对照本机实际尺寸。")
+            cols=st.columns(3)
+            for i,c in enumerate(sorted(fixed_geometry.intersection(bounds))):
+                low,high=bounds.pop(c)
+                cat_fixed[c]=cols[i%3].number_input(K.col_label(c),min_value=low,max_value=high,value=(low+high)/2,
+                                                     format="%.3f",key=f"opt_geo_{rid}_{c}_{low}_{high}")
+    sig=(repr(objs),repr(cat_fixed),repr(bounds),tuple(str(K.file_sig(p)) for _,p in mine))
+    state_key=f"opt_res_{rid}"
+    if st.session_state.get(state_key+"_sig") != sig:
+        st.session_state.pop(state_key,None)
+    res = st.session_state.get(state_key)
     with C.action_bar("推荐只从适用域「域内」的候选中产生。"):
         go_ = C.primary("给出推荐方案", "opt_go", width="stretch")
     if go_:
         from src.core.optimize import optimize
-        bounds: dict[str, tuple[float, float]] = {}
-        for t in objs:
-            for c, v in reg_models[t].training_ranges().items():
-                lo, hi = float(v[0]), float(v[1])
-                if c in bounds:
-                    bounds[c] = (max(bounds[c][0], lo), min(bounds[c][1], hi))
-                    if bounds[c][0] > bounds[c][1]:
-                        bounds[c] = (lo, hi)
-                else:
-                    bounds[c] = (lo, hi)
         opt_existing = pd.DataFrame()
         run_meta = K.ledger().run(rid) or {}
         ds_for_opt = run_meta.get("dataset_id")
@@ -358,19 +390,23 @@ def render_optimize(expert: bool = True):
         with C.busy("正在搜索方案…"):
             res = optimize({t: reg_models[t] for t in objs}, objs, bounds, opt_existing, seed=20261119,
                            n_candidates=1500, fixed=cat_fixed or None)
-        st.session_state[f"opt_res_{rid}"] = res
+        st.session_state[state_key] = res
+        st.session_state[state_key+"_sig"]=sig
     if not res:
         return
     rec = res["recommend"]
     if rec.empty:
         C.notice("在数据覆盖范围内没有找到满足目标的方案。", "推荐只从适用域「域内」候选中产生。", "放宽目标或补测扩大覆盖范围。", "info")
         return
-    C.section("推荐方案")
+    C.section("模拟候选 · 仅供预览" if preview else "候选方案 · 需实测复核")
     C.table(K.rename_df_for_display(rec))
     buf = io.BytesIO()
     sheet = rec.copy()
     sheet.insert(0, "编号", [f"R{j + 1:02d}" for j in range(len(sheet))])
     sheet["运行编号"] = rid
+    sheet.insert(0,"用途","仅演示或趋势预览，禁止作为实验任务单" if preview else "待独立实测复核")
+    sheet["目标设置"]=repr(objs)
+    sheet["模型等级"]=" / ".join(f"{k} {reg_models[k].manifest.get('grade','?')}" for k in objs)
     sheet["实测（回填）"] = None
     sheet.to_excel(buf, index=False)
 
@@ -388,37 +424,68 @@ def render_optimize(expert: bool = True):
     if supports_spray:
         b_dl, b_evo = st.columns(2)
         with b_dl:
-            st.download_button("导出实验任务单（Excel）", buf.getvalue(), file_name=f"任务单_{rid}.xlsx", key="opt_dl",
+            st.download_button("导出模拟候选（Excel）" if preview else "导出实验任务单（Excel）", buf.getvalue(), file_name=f"候选_{rid}.xlsx", key="opt_dl", on_click="ignore",
                                icon=":material/download:", width="stretch")
         with b_evo:
             if C.secondary("带入首选方案至三维物理演化校核", "opt_to_evo", icon=":material/view_in_ar:", width="stretch"):
-                def _clamp(val: float, lo: float, hi: float) -> float:
-                    return min(max(float(val), lo), hi)
-
-                r0 = rec.iloc[0]
-                if "powder_type" in r0 and pd.notna(r0["powder_type"]):
-                    from src.core.spray_evolution import match_powder
-                    mp = match_powder(r0["powder_type"])
-                    if mp is not None:
-                        st.session_state["evo_powder"] = mp.key
-                        if "powder_d50_um" in r0 and pd.notna(r0["powder_d50_um"]):
-                            st.session_state[f"evo_d50_{mp.key}"] = round(_clamp(r0["powder_d50_um"], 5.0, 150.0), 1)
-                if "arc_current_A" in r0 and pd.notna(r0["arc_current_A"]):
-                    st.session_state["evo_I_p"] = int(round(_clamp(r0["arc_current_A"], 220.0, 800.0)))
-                if "Ar_flow_slpm" in r0 and pd.notna(r0["Ar_flow_slpm"]):
-                    st.session_state["evo_Ar_p"] = round(_clamp(r0["Ar_flow_slpm"], 20.0, 85.0) * 2.0) / 2.0
-                if "H2_flow_slpm" in r0 and pd.notna(r0["H2_flow_slpm"]):
-                    st.session_state["evo_H2_p"] = round(_clamp(r0["H2_flow_slpm"], 0.0, 20.0) * 2.0) / 2.0
-                if "spray_distance_mm" in r0 and pd.notna(r0["spray_distance_mm"]):
-                    st.session_state["evo_L_p"] = round(_clamp(r0["spray_distance_mm"], 55.0, 190.0), 1)
-                if "substrate_temperature_C" in r0 and pd.notna(r0["substrate_temperature_C"]):
-                    st.session_state["evo_Tsub"] = int(round(_clamp(r0["substrate_temperature_C"], 25.0, 400.0)))
-                st.session_state["evo_feedstock_mode"] = "powder"
+                from src.core.spray_evolution import match_powder
+                r0=rec.iloc[0]
+                data={k:v for k,v in r0.items() if k in bounds or k in cat_fixed}
+                taken=set()
+                values={}
+                mapping={
+                    "Ar_flow_slpm":("evo_Ar_p",20,85),"H2_flow_slpm":("evo_H2_p",0,20),
+                    "N2_flow_slpm":("evo_N2",0,40),"He_flow_slpm":("evo_He",0,60),
+                    "powder_feed_g_min":("evo_feedrate",5,90),"carrier_gas_slpm":("evo_carrier",1.5,10),
+                    "spray_distance_mm":("evo_L_p",55,190),"substrate_temperature_C":("evo_Tsub",25,400)}
+                dual={"anode1_current_A","anode2_current_A"}.issubset(data)
+                if dual:
+                    values.update(evo_torch="DAPJet",evo_dual=True,evo_U1=None,evo_U2=None)
+                    from src.core.dual_stage import FIELDS
+                    values["evo_stages"]=all(name in data for name in FIELDS.values())
+                    for k,name in FIELDS.items():
+                        values["evo_stage_"+k]=None
+                        mapping[name]=("evo_stage_"+k,0,1 if k.startswith("eta") else float("inf"))
+                    mapping.update(anode1_current_A=("evo_I1",0,1500),anode2_current_A=("evo_I2",0,1500),
+                                   anode1_voltage_V=("evo_U1",0,500),anode2_voltage_V=("evo_U2",0,500),
+                                   nozzle_exit_mm=("evo_nozzle_DAPJet",2,35))
+                elif any(c in data for c in ("anode1_current_A","anode2_current_A")):
+                    st.error("缺少另一路电流，不能作为双阳极方案带入。")
+                    return
+                else:
+                    mapping["arc_current_A"]=("evo_I_p",220,800)
+                    values["evo_dual"]=False
+                if "powder_type" in data:
+                    mp=match_powder(data["powder_type"])
+                    if mp is None or mp.key=="AISI1010":
+                        st.error("当前材料没有匹配的粉末条目，请先核对物性。")
+                        return
+                    values["evo_powder"]=mp.key
+                    taken.add("powder_type")
+                    for q,lo,hi in ((10,3,120),(50,5,150),(90,8,200)):
+                        mapping[f"powder_d{q}_um"]=(f"evo_d{q}_{mp.key}",lo,hi)
+                for field,(key,lo,hi) in mapping.items():
+                    if field in data:
+                        val=float(data[field])
+                        if not lo<=val<=hi:
+                            st.error("超出演化页面可表达范围，未带入　"+field)
+                            return
+                        values[key]=int(round(val)) if key in ("evo_I_p","evo_Tsub") else val
+                        taken.add(field)
+                skipped=sorted(set(data)-taken)
+                msg=("演示或趋势预览，禁止作为实验任务单。" if preview else "仅作初筛。")
+                msg+="已带入 "+"、".join(sorted(taken))+"。未指定的材料、设备和工况请逐项确认。"
+                if skipped: msg+=" 未映射 "+"、".join(skipped)+"。"
+                if dual:
+                    msg+=" 请核对两路实际电压。"
+                    if not values["evo_stages"]:msg+=" 分段条件不完整，按合并出口预览。"
+                values.update(evo_feedstock_mode="powder",_evo_transfer=msg)
+                st.session_state.update(values)
                 K.ml_set(pred_view="evolution")
                 st.session_state["_pred_view_sync"] = True
                 K.go("predict")
     else:
-        st.download_button("导出优化推荐任务单（Excel）", buf.getvalue(), file_name=f"任务单_{rid}.xlsx", key="opt_dl",
+        st.download_button("导出模拟候选（Excel）" if preview else "导出优化推荐任务单（Excel）", buf.getvalue(), file_name=f"候选_{rid}.xlsx", key="opt_dl", on_click="ignore",
                            icon=":material/download:", width="stretch")
     if len(res["explore"]):
         with st.expander("探索候选（适用域边缘）"):

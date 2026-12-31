@@ -33,6 +33,8 @@ class TaskData:
     sample_weight: np.ndarray | None = None
     row_index: np.ndarray | None = None
 
+    sigma: np.ndarray | None = None
+
     @property
     def n_classes(self):
         return len(self.classes) if self.classes else 2
@@ -46,7 +48,8 @@ class TaskData:
         return TaskData(self.task, self.target, self.X.iloc[idx].reset_index(drop=True), self.y[idx],
                         self.groups[idx], self.num, self.cat, self.classes,
                         None if self.sample_weight is None else self.sample_weight[idx],
-                        None if self.row_index is None else self.row_index[idx])
+                        None if self.row_index is None else self.row_index[idx],
+                        None if self.sigma is None else self.sigma[idx])
 
 
 @dataclass
@@ -112,7 +115,8 @@ def _fit_predict(cand, td, tr, va, seed, params=None):
                          params=params if params is not None else cand.params,
                          monotone=cand.monotone, log_target=cand.log_target)
     sw = None if td.sample_weight is None else td.sample_weight[tr]
-    M.fit(est, td.X.iloc[tr], td.y[tr], sample_weight=sw, spec=cand.spec)
+    sig = None if td.sigma is None else td.sigma[tr]
+    M.fit(est, td.X.iloc[tr], td.y[tr], sample_weight=sw, spec=cand.spec, sigma=sig)
     Xv = td.X.iloc[va]
     if td.task == REG:
         p = np.asarray(est.predict(Xv), float)

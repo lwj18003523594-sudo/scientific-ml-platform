@@ -221,6 +221,8 @@
 
   .side-stack { display: grid; grid-template-rows: 1fr 1fr; gap: 12px; height: 472px; }
   .sub-box { height: 100%; }
+  #impactHold:not([hidden]) {position:absolute; inset:0; display:grid; place-content:center;
+    text-align:center; font-size:12px; line-height:1.8; color:#fcd47e; background:#101828;}
   /* 右侧子视窗严格左右分栏：左 45% 纯净三维模型视口，右 55% 对齐参数表，零重叠！ */
   .sub-body {
     flex: 1;
@@ -268,6 +270,37 @@
   }
   .legend-row span { display: inline-flex; align-items: center; gap: 5px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  button:focus-visible,select:focus-visible,.phase-step:focus-visible {outline:2px solid __ACCENT__;outline-offset:2px}
+  .stage-grid>*,.sub-layout>*,.panel,.ctrls,.scrub,.kv-row,.kv {min-width:0}
+  .kv-row .v {font-variant-numeric:tabular-nums}
+  @media(min-width:820px) and (max-width:1020px) {
+    .wrap {padding:12px}
+    .stage-grid {grid-template-columns:minmax(0,1.2fr) minmax(365px,1fr);gap:9px}
+    .phase-strip{display:grid}
+    .kv-row {font-size:10.5px}
+    .p-head,.p-foot{font-size:10px;gap:4px;white-space:normal}
+    .p-head{flex-wrap:wrap}
+    .p-foot{flex-wrap:wrap}
+    .main-box,.side-stack{height:478px}
+  }
+  @media(max-width:819px) {
+    .wrap {padding:9px 8px}
+    .stage-grid {grid-template-columns:minmax(0,1fr);gap:8px}
+    .phase-strip{display:flex;flex-wrap:wrap;gap:4px}
+    .phase-step{flex:1 1 29%;padding:5px 1px;font-size:11px}
+    .ctrls{gap:5px}
+    button,select{padding:4px 6px;font-size:11px}
+    .main-box {height:310px}
+    .side-stack{height:492px;gap:7px}
+    .p-head,.p-foot{flex-wrap:wrap;padding:5px 8px;font-size:10px;gap:5px;white-space:normal}
+    .p-head>*, .p-foot>*{white-space:normal;max-width:100%}
+    .kv-row{font-size:10px;gap:3px}
+    .kv-row .v,.kv-row .k{white-space:normal}
+    .scrub{flex-wrap:wrap;padding:6px;gap:4px}
+    .scrub .readout{width:100%;min-width:0;white-space:normal;text-align:left;font-size:11px}
+    .legend-row {gap:5px}
+    .scrub input{min-width:0}
+  }
 </style>
 </head>
 <body>
@@ -353,7 +386,7 @@
             <div class="kv-row"><span class="k">毕奥数 Bi</span><span class="v" id="cKv2"></span></div>
             <div class="kv-row"><span class="k">液相体积(质量)</span><span class="v" id="cKv3"></span></div>
             <div class="kv-row"><span class="k">未熔核 / Tg</span><span class="v" id="cKv4"></span></div>
-            <div class="kv-row"><span class="k">热流 qs / 前沿 vi</span><span class="v" id="cKv5"></span></div>
+            <div class="kv-row"><span class="k">净热流 MW/m² · 前沿 μm/ms</span><span class="v" id="cKv5"></span></div>
             <div class="kv-row"><span class="k">驻留 / 系综带</span><span class="v" id="cKv6"></span></div>
           </div>
         </div>
@@ -370,6 +403,7 @@
         <div class="sub-body">
           <div class="sub-vp">
             <canvas id="glSplat" class="gl-layer interactive"></canvas>
+            <div id="impactHold" hidden>接近分类阈值<br>请复核网格与实测</div>
           </div>
           <div class="kv-list">
             <div class="kv-row"><span class="k">扁平比 ξ [区间]</span><span class="v" id="sKv1"></span></div>
@@ -425,9 +459,9 @@
   const stageTitle = document.getElementById('stageTitle');
   const matTag = document.getElementById('matTag');
   const phStep1 = document.getElementById('phStep1');
-  stageTitle.textContent = DATA.is_wire ? '送丝雾化（PTWA）三维演化' : '送粉喷涂（APS）三维演化';
-  matTag.textContent = DATA.powder_key + ' · Tm ' + Math.round(DATA.Tm) + ' °C · 靶距 ' + Math.round(DATA.L_mm) + ' mm';
-  phStep1.textContent = DATA.is_wire ? '② 丝端雾化' : '② 横流穿透';
+  stageTitle.textContent = DATA.torch_key + (DATA.stages ? ' · 两级换热示意' : DATA.is_wire ? ' · 单丝雾化示意' : ' · 送粉射流示意');
+  matTag.textContent = DATA.powder_key + (DATA.binder ? ' · 黏结相' : '') + ' · Tm ' + Math.round(DATA.Tm) + ' °C · 靶距 ' + Math.round(DATA.L_mm) + ' mm';
+  phStep1.textContent = DATA.is_wire ? '② 丝端雾化' : (DATA.feed_mode==='axial'?'② 轴向送粉':'② 横流穿透');
   if (!DATA.is_metal) {
     const oxOpt = document.getElementById('optFieldOx');
     if (oxOpt) oxOpt.textContent = '热损分数 deg';
@@ -441,19 +475,24 @@
   const meta = DATA.meta || {};
   const maNote = DATA.Ma_0 >= 0.85 ? (' · Ma ' + DATA.Ma_0.toFixed(2)) : '';
   document.getElementById('mainHeadLeft').textContent =
-    'Pel ' + DATA.P_gross_kW.toFixed(1) + ' kW · η ' + Math.round(DATA.eta * 100) + '% → 净入弧 ' +
+    'Pel ' + DATA.P_gross_kW.toFixed(1) + ' kW · η ' + Math.round(DATA.eta * 100) + '% → 有效 ' +
     DATA.P_eff_kW.toFixed(1) + ' kW · 喷口 ~' + (Math.round(DATA.Tex_C / 100) * 100) + ' °C' + maNote;
+  if(DATA.stages){
+    const s=DATA.stages;
+    document.getElementById('mainHeadLeft').textContent='两级入气 '+(s.gas1_W/1000).toFixed(1)+' + '+
+      (s.gas2_W/1000).toFixed(1)+' kW · 壁损 '+((s.wall1_W+s.wall2_W)/1000).toFixed(1)+
+      ' kW · 出口 '+(s.exit_W/1000).toFixed(1)+' kW';
+  }
   const hRight = document.getElementById('mainHeadRight');
   hRight.textContent =
     (meta.fidelity || 'L0') + '·' + (meta.radial || 'R2') + ' · 放大 ×' + visMagFactor +
-    ' · 守恒 ' + (meta.inv_txt || '14/14') + (meta.inv_ok === false ? '!' : '✓');
+    ' · 自检 ' + (meta.inv_txt || '14/14') + (meta.inv_ok === false ? '!' : '✓');
   hRight.style.color = meta.inv_ok === false ? '#FCA5A5' : '#A7F3D0';
   hRight.style.borderColor = meta.inv_ok === false ? 'rgba(248,113,113,0.5)' : 'rgba(52,211,153,0.4)';
 
-  const winPrefix = DATA.win_note === 'low_enthalpy' ? '最高熔融区 ' : '推荐靶距窗 ';
+  const winText=DATA.win ? '候选 '+DATA.win.join('–')+' mm' : '无可用区间';
   document.getElementById('mainFootLeft').textContent =
-    '飞行慢放 ×3×10³ · 拖尾 35μs · ' + winPrefix + Math.round(DATA.win[0]) + '–' + Math.round(DATA.win[1]) +
-    ' mm · Tsub ' + Math.round(DATA.Tsub_C) + ' °C';
+      '按飞行时间慢放 · 散布示意 · '+winText+' · '+Math.round(DATA.Tsub_C)+' °C';
 
   const btnPlay = document.getElementById('btnPlay');
   const selField = document.getElementById('selField');
@@ -517,25 +556,30 @@
   }
   syncColorbarDOM();
 
-  btnPlay.addEventListener('click', function(){ playing = !playing; syncPlayBtn(); });
+  let lockedPhase=null;
+  btnPlay.addEventListener('click', function(){ lockedPhase=null;playing = !playing; syncPlayBtn(); });
   selField.addEventListener('change', function(){ fieldMode = selField.value || 'temp'; syncColorbarDOM(); });
   selCam.addEventListener('change', function(){ applyCamPreset(selCam.value); });
   selTrack.addEventListener('change', function(){ trackKey = selTrack.value || 'd50'; });
   selSpeed.addEventListener('change', function(){ speed = parseFloat(selSpeed.value) || 0.75; });
   zSlider.addEventListener('input', function(){
+    lockedPhase=null;
     playing = false; syncPlayBtn();
     probeProgress = parseFloat(zSlider.value) / 1000.0;
     splatCycle = 0.84;
   });
 
   phaseSteps.forEach(function(el){
+    el.setAttribute("role","button");el.tabIndex=0;
+    el.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();el.click()}});
     el.addEventListener('click', function(){
+      lockedPhase=Number(el.dataset.idx);
       const idx = parseInt(el.getAttribute('data-idx') || '2', 10);
       playing = false; syncPlayBtn();
       if (idx === 0) { probeProgress = 0.04; selCam.value = 'nozzle'; applyCamPreset('nozzle'); }
       else if (idx === 1) { probeProgress = 0.14; selCam.value = 'side'; applyCamPreset('side'); }
       else if (idx === 2) { probeProgress = 0.52; selCam.value = 'iso'; applyCamPreset('iso'); }
-      else if (idx === 3) { probeProgress = 1.00; splatCycle = 0.78; selCam.value = 'iso'; applyCamPreset('iso'); }
+      else if (idx === 3) { probeProgress = 1.00; splatCycle = 0.36; selCam.value = 'iso'; applyCamPreset('iso'); }
       else { probeProgress = 1.00; splatCycle = 0.94; selCam.value = 'target'; applyCamPreset('target'); }
       zSlider.value = String(Math.round(probeProgress * 1000));
     });
@@ -658,7 +702,7 @@
         Tr8[k] = Tcore + (Tsurf - Tcore) * x * x;
       }
     }
-    return { Tp, Tsurf, Tcore, Tr8, Tg, ug, Bi, vp, y_mm, fm, fm_m, core, crust, deg, fox, q_MW, vi, sc, t_ms };
+    return { diam:lerpAt(tr.diam, br), Tp, Tsurf, Tcore, Tr8, Tg, ug, Bi, vp, y_mm, fm, fm_m, core, crust, deg, fox, q_MW, vi, sc, t_ms };
   }
 
   function initGL(canvas){
@@ -707,6 +751,9 @@
     uniform vec3 uCamAngles;
     uniform float uPanX;
     uniform float uIsWire;
+    uniform float uDesign;
+    uniform float uBore;
+    uniform vec4 uStages;
     uniform float uFeedExt;
     uniform float uProbeX;
     uniform vec2 uWinX;
@@ -772,6 +819,18 @@
 
       float dNoz = sdCappedX(p, -1.14, -0.92, 0.178, 0.126) - 0.002;
       float rBore = mix(0.072, 0.047, smoothstep(-1.35, -1.04, p.x)) + 0.013 * smoothstep(-1.02, -0.91, p.x);
+      rBore *= clamp(uBore/8.,0.60,1.42);
+      if (uDesign==1.) {
+        if(uStages.x>0.0) {
+          float x0=-1.25, x2=-.92;
+          float x1=mix(x0,x2,uStages.x/(uStages.x+uStages.y));
+          float boreMm=(p.x < x1)?mix(uStages.z,uStages.w,clamp((p.x-x0)/max(.00001,x1-x0),0.,1.)):
+            mix(uStages.w,uBore,clamp((p.x-x1)/max(.00001,x2-x1),0.,1.));
+          rBore=clamp(.0075*boreMm,.008,.108);
+        } else {
+          rBore *= 1.-.38*exp(-pow(abs(p.x+1.098)*70.,2.))-.36*exp(-pow(abs(p.x+.980)*80.,2.));
+        }
+      }
       float dBore = length(p.yz) - rBore;
       dRear = smax(dRear, -dBore, 0.0025);
       dNoz = smax(dNoz, -dBore, 0.0025);
@@ -786,7 +845,28 @@
 
       vec2 res = (dRear < dNoz) ? vec2(dRear, 1.0) : vec2(dNoz, 2.0);
 
-      float dCath = sdCappedX(p, -1.50, -1.055, 0.036, 0.010);
+      if (uDesign==1.) {
+        float xIns = (uStages.x > 0.0)
+          ? mix(-1.25, -0.92, uStages.x / max(0.001, uStages.x + uStages.y))
+          : -1.038;
+        float dIns = sdCappedX(p, xIns - 0.013, xIns + 0.013, 0.146, 0.146);
+        dIns = max(dIns, -dBore);
+        dIns = max(dIns, -cutBox);
+        if (dIns < res.x + 0.0015) res = vec2(dIns, 8.0);
+      }
+
+      if (uDesign==1. || uDesign==3.) {
+        float ring=sdCappedX(p,-1.292,-1.201,.196,.196);
+        ring=max(ring,.067-length(p.yz));
+        ring=max(ring,-cutBox);
+        if(ring<res.x) res=vec2(ring,2.);
+      }
+      float cathTipX = (uStages.x > 0.0) ? -1.26 : ((uDesign == 1.0) ? -1.135 : -1.055);
+      float dCath = sdCappedX(p, -1.50, cathTipX, 0.036, 0.010);
+      if(uDesign==2.) {
+        float pipe=sdCappedX(p,-1.59,-1.03,.024,.024);
+        dCath=max(pipe,.014-length(p.yz));
+      }
       if (dCath < res.x) res = vec2(dCath, 3.0);
 
       if (uIsWire > 0.5) {
@@ -842,7 +922,8 @@
     }
 
     vec4 evalPlasma(vec3 p) {
-      if (p.x < -1.16 || p.x > 0.966) return vec4(0.0);
+      float arcStartX = (uStages.x > 0.0) ? -1.265 : ((uDesign == 1.0) ? -1.145 : -1.16);
+      if (p.x < arcStartX || p.x > 0.966) return vec4(0.0);
       float zFrac = max(0.0, (p.x + 0.92) / 1.88);
       float retPhase = fract(uTime * 2.8 - zFrac * 1.35);
       float sawWave = (retPhase * 2.0 - 1.0) * exp(-zFrac * 1.4);
@@ -858,8 +939,9 @@
       if (rNorm > 1.25) return vec4(0.0);
 
       float radial = exp(-2.35 * rNorm * rNorm);
+      float stage2Boost = (uDesign == 1.0 && p.x < -0.92) ? (1.0 + 0.18 * smoothstep(-1.03, -0.95, p.x)) : 1.0;
       float axial = (p.x < -0.92)
-        ? smoothstep(-1.14, -1.03, p.x) * 1.28 * arcMod
+        ? smoothstep(arcStartX, arcStartX + 0.095, p.x) * 1.28 * stage2Boost * arcMod
         : pow(1.0 + zFrac * 3.15, -0.92) * arcMod;
 
       float Tnorm = clamp(radial * axial * (0.94 + 0.36 * uPowerNorm), 0.0, 1.42);
@@ -966,7 +1048,8 @@
           }
         } else if (matId < 3.5) {
           baseCol = vec3(0.46, 0.48, 0.54);
-          float tipHot = smoothstep(-1.20, -1.055, pos.x);
+          float cathTip = (uStages.x > 0.0) ? -1.26 : ((uDesign == 1.0) ? -1.135 : -1.055);
+          float tipHot = smoothstep(cathTip - 0.145, cathTip, pos.x);
           emissive += mix(vec3(0.95, 0.35, 0.05), vec3(1.45, 1.30, 0.98), tipHot) * tipHot * 1.45;
         } else if (matId < 4.5) {
           baseCol = vec3(0.88, 0.74, 0.40); rough = 0.24;
@@ -985,10 +1068,15 @@
           rough = 0.34;
           float rSub = length(vec2((pos.y - uSpotOffsetY) * 0.88, pos.z));
           emissive += inferno(0.64 * exp(-rSub * rSub / 0.055) * clamp(uSubHeatNorm + 0.2, 0.3, 1.1)) * 0.28;
-        } else {
+        } else if (matId < 7.5) {
           baseCol = vec3(0.84, 0.87, 0.92);
           float meltTip = smoothstep(-0.90, -0.84, pos.x);
           emissive += vec3(1.35, 0.98, 0.48) * meltTip;
+        } else {
+          // 双阳极级间高温陶瓷绝缘环（Al2O3 / BN 绝缘隔环剖面）
+          baseCol = vec3(0.89, 0.86, 0.79);
+          metal = 0.06;
+          rough = 0.44;
         }
 
         vec3 L1 = normalize(vec3(-0.40, 0.78, 0.47));
@@ -1116,7 +1204,7 @@
       float rScr = length(uv);
       float streamWave = sin((uv.y * 8.0) + sin(uv.x * 2.8 - uTime * 3.5) * 1.4);
       float streamMask = smoothstep(0.92, 0.99, streamWave) * exp(-abs(rScr - 1.04) * 4.5) * 0.22;
-      vec3 streamCol = uHeating > 0.5 ? vec3(0.38, 0.80, 1.0) : vec3(0.95, 0.58, 0.22);
+      vec3 streamCol = uHeating > 0.5 ? vec3(0.96, 0.58, 0.20) : vec3(0.38, 0.80, 1.0);
       bool surfLiq = (uFm > 0.02) && (uCrustR < 0.015);
       float surfScale = tempToVisualScale(uTsurf, surfLiq);
       float halo = exp(-max(0.0, rScr - 0.86) * 5.0) * (0.18 + 0.35 * surfScale);
@@ -1185,7 +1273,7 @@
 
       if (isCut) {
         float rc = clamp(uCoreR, 0.0, 1.0);
-        float rOuterSol = 1.0 - clamp(uCrustR, 0.0, 0.5);
+        float rOuterSol = 1.0 - clamp(uCrustR, 0.0, max(0.0, 0.995 - rc));
         bool inLiquid = (uFm >= 0.995 && uCrustR < 0.015) || (uFm > 0.005 && rNorm >= rc && rNorm <= rOuterSol);
         float localT = evalRadialT(rNorm);
 
@@ -1592,7 +1680,18 @@
     });
   }
 
-  const zStartMode = DATA.is_wire ? 4.5 : (DATA.feed_mode === 'external' ? 4.0 : 0.0);
+  const zStartMode=DATA.z_start;
+  function fly(key,z,elapsed) {
+    const t=DATA.traj[key].t_ms, x=DATA.z_mm;
+    const target=lerpAt(t,findZBracket(Math.max(zStartMode,z)))+elapsed/3;
+    let lo=0,hi=t.length-1;
+    if(target>=t[hi])return DATA.L_mm;
+    while(hi-lo>1){const i=(lo+hi)>>1;if(t[i]<=target)lo=i;else hi=i}
+    return Math.max(zStartMode,x[lo]+(target-t[lo])/Math.max(1e-9,t[hi]-t[lo])*(x[hi]-x[lo]));
+  }
+  function yMmToWorld(yMm){
+    return Math.max(-0.14, Math.min(0.14, (yMm || 0.0) * worldPerMm * 1.35));
+  }
   function particlePos(p, zMm, timeSec){
     const fracRel = Math.max(0.0, Math.min(1.0, (zMm - zStartMode) / Math.max(1.0, DATA.L_mm - zStartMode)));
     const st = stateAt(p.key, zMm);
@@ -1602,31 +1701,32 @@
       ? (1.0 - Math.min(1.0, imp.stokes / 1.2)) * ((fracRel - 0.88) / 0.12) * 0.14
       : 0.0;
 
-    const y0Mm = stateAt(p.key, zStartMode).y_mm;
-    const dyWorld = (st.y_mm - y0Mm) * worldPerMm * 1.35;
+    const yPhysWorld = yMmToWorld(st.y_mm);
 
     if (DATA.is_wire) {
       const wx = -0.84 + fracRel * (0.960 - (-0.84));
-      const entryY = 0.010 * Math.exp(-fracRel * 14.0);
+      const entryDecay = Math.exp(-fracRel * 14.0);
+      const wyBase = 0.010 * entryDecay + yPhysWorld * (1.0 - entryDecay);
       const cone = (0.012 + Math.pow(fracRel, 0.90) * 0.185) + stokesDeflect;
-      return { wx, wy: entryY + dyWorld + arcFan + p.ry * cone, wz: p.rz * cone };
+      return { wx, wy: wyBase + arcFan + p.ry * cone, wz: p.rz * cone };
     }
     if (DATA.feed_mode === 'external') {
       const wx = -0.875 + fracRel * (0.960 - (-0.875));
-      const penCurveY = 0.106 * Math.exp(-fracRel * 15.0) + dyWorld * Math.min(1.0, fracRel * 3.0);
+      const entryDecay = Math.exp(-fracRel * 15.0);
+      const penCurveY = 0.106 * entryDecay + yPhysWorld * (1.0 - entryDecay);
       const cone = (0.007 + Math.pow(fracRel, 0.86) * 0.175) + stokesDeflect;
       return { wx, wy: penCurveY + arcFan + p.ry * cone, wz: p.rz * cone };
     }
     const wx = -0.92 + fracRel * (0.960 - (-0.92));
-    const segY = DATA.feed_mode === 'axial' ? 0.0 : dyWorld * Math.min(1.0, fracRel * 2.2);
+    const entryDecay = Math.exp(-fracRel * 12.0);
+    const segY = DATA.feed_mode === 'axial' ? 0.0 : (0.048 * entryDecay + yPhysWorld * (1.0 - entryDecay));
     const cone = (DATA.feed_mode === 'axial' ? 0.014 : 0.018) + Math.pow(fracRel, 0.90) * 0.17 + stokesDeflect;
     return { wx, wy: segY + arcFan + p.ry * cone, wz: p.rz * cone };
   }
 
   function stepSim(dt, timeSec){
     for (const p of particles) {
-      const st = stateAt(p.key, Math.max(zStartMode, p.z));
-      p.z += (28 + st.vp * 0.25) * dt * speed;
+        p.z=fly(p.key,p.z,dt*speed);
       if (p.z >= DATA.L_mm) {
         const imp = DATA.impacts[p.key];
         if (imp.hits) {
@@ -1663,22 +1763,27 @@
       if (impactFlashes[i].life <= 0) impactFlashes.splice(i, 1);
     }
     if (playing) {
-      const probeSt = stateAt(trackKey, probeProgress * DATA.L_mm);
-      const vFactor = (26 + probeSt.vp * 0.20) / Math.max(60, DATA.L_mm);
-      probeProgress += dt * speed * vFactor * 0.46;
-      if (probeProgress > 1.03) probeProgress = 0.0;
+      if (probeProgress>=1) {
+        const tsolUs = Math.max(0.0, DATA.impacts[trackKey].tsol_us || 0.0);
+        const splatDurSec = tsolUs <= 0.01 ? 0.70 : Math.min(1.85, 0.85 + 0.30 * Math.log1p(tsolUs));
+        splatCycle += (dt * speed) / splatDurSec;
+        if(splatCycle>=1){probeProgress=zStartMode/DATA.L_mm;splatCycle=0;}
+      } else {
+        probeProgress=fly(trackKey,probeProgress*DATA.L_mm,dt*speed)/DATA.L_mm;
+        splatCycle=0;
+      }
       zSlider.value = String(Math.round(Math.min(1.0, probeProgress) * 1000));
 
-      splatCycle += dt * speed * 0.30;
-      if (splatCycle > 1.0) splatCycle -= 1.0;
+
     }
   }
 
   function updatePhaseStrip(){
     const p = Math.min(1.0, probeProgress);
-    const activeIdx = p < 0.06 ? 0 : (p < 0.18 ? 1 : (p < 0.82 ? 2 : (p < 0.97 ? 3 : 4)));
+    const activeIdx = lockedPhase!==null ? lockedPhase : p < 0.06 ? 0 : (p < 0.18 ? 1 : (p < 1 ? 2 : (splatCycle < .83 ? 3 : 4)));
     for (let i = 0; i < phaseSteps.length; i++) {
       phaseSteps[i].classList.toggle('active', i === activeIdx);
+      phaseSteps[i].setAttribute('aria-pressed',String(i===activeIdx));
     }
   }
 
@@ -1719,12 +1824,12 @@
 
   function renderMain(timeSec){
     const { ctx, w, h, pw, ph } = resizeMain();
-    const w0Frac = Math.max(0.0, Math.min(1.0, DATA.win[0] / DATA.L_mm));
-    const w1Frac = Math.max(0.0, Math.min(1.0, DATA.win[1] / DATA.L_mm));
+    const w0Frac = Math.max(0.0, Math.min(1.0, DATA.win ? DATA.win[0] / DATA.L_mm : 1.));
+    const w1Frac = Math.max(0.0, Math.min(1.0, DATA.win ? DATA.win[1] / DATA.L_mm : 0.));
     const wxWin0 = -0.92 + w0Frac * 1.88;
     const wxWin1 = -0.92 + w1Frac * 1.88;
     const probeWX = -0.92 + Math.min(1.0, probeProgress) * 1.88;
-    const spotOffWorld = Math.max(-0.14, Math.min(0.14, (DATA.spot_y_mm || 0) * worldPerMm * 1.5));
+    const spotOffWorld = yMmToWorld(DATA.spot_y_mm || 0);
     const subHeatNorm = Math.min(1.15, (DATA.q_jet_W_cm2 / 240.0) + (DATA.Tsub_C / 600.0));
 
     if (scMain && scMain.prog) {
@@ -1740,6 +1845,11 @@
       gl.uniform1f(gl.getUniformLocation(p, 'uTime'), timeSec);
       gl.uniform3f(gl.getUniformLocation(p, 'uCamAngles'), camMain.yaw, camMain.pitch, camMain.zoom);
       gl.uniform1f(gl.getUniformLocation(p, 'uPanX'), camMain.panX);
+      gl.uniform1f(gl.getUniformLocation(p,'uDesign'),DATA.torch_key==='DAPJet'?1:(DATA.feed_mode==='axial'?2:(DATA.arch==='multi_anode'?3:0)));
+      gl.uniform1f(gl.getUniformLocation(p,'uBore'),DATA.bore);
+      const cfg=DATA.stages;
+      gl.uniform4f(gl.getUniformLocation(p,'uStages'),cfg?cfg.spacing_mm:0,cfg?cfg.length2_mm:0,
+        cfg?cfg.throat1_mm:0,cfg?cfg.throat2_mm:0);
       gl.uniform1f(gl.getUniformLocation(p, 'uIsWire'), DATA.is_wire ? 1.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(p, 'uFeedExt'), DATA.feed_mode === 'axial' ? -1.0 : (DATA.feed_mode === 'external' ? 1.0 : 0.0));
       gl.uniform1f(gl.getUniformLocation(p, 'uProbeX'), probeWX);
@@ -1814,7 +1924,7 @@
 
     for (const it of drawList) {
       const rgb = mapParticleRGB(it.st);
-      const baseR = it.p.key === 'd10' ? 0.0090 : (it.p.key === 'd50' ? 0.0138 : 0.0185);
+      const baseR=it.st.diam*.0005*worldPerMm*visMagFactor;
       const rPx = Math.max(1.7, Math.min(8.0, baseR * it.pr.scale));
 
       const tg = ctx.createLinearGradient(it.prTail.x, it.prTail.y, it.pr.x, it.pr.y);
@@ -1879,8 +1989,8 @@
   const STATE_BADGE_MAP = {
     S0: ['S0 全固升温', '#FCA5A5'],
     S1: ['S1 表层熔化内推', '#FBBF24'],
-    S2: ['S2 热滞后外退', '#FB923C'],
-    S3: ['S3 全熔过热液滴', '#FEF08A'],
+    S2: ['S2 固芯外退或停滞', '#FB923C'],
+    S3: [DATA.binder?'S3 黏结相熔化':'S3 全熔液滴', '#FEF08A'],
     S4: ['S4 尾焰外壳再凝固', '#38BDF8'],
     S5: ['S5 双前沿再凝固', '#A78BFA'],
     S6: ['S6 沸点钳制蒸发', '#7DD3FC']
@@ -1940,9 +2050,10 @@
     document.getElementById('cKv5').textContent = qSign + st.q_MW.toFixed(1) + ' / ' + vSign + st.vi.toFixed(1);
     document.getElementById('cKv6').textContent = st.t_ms.toFixed(2) + ' ms · [' + imp.fm_band[0].toFixed(0) + '–' + imp.fm_band[1].toFixed(0) + '%]';
 
-    document.getElementById('coreFoot').textContent = st.sc === 'S2'
-      ? 'qs>0 表面受热 · vi>0 固芯吸热致界面外退（球对称角向平均）'
-      : (st.q_MW >= 0 ? '→ qs>0 净受热升温/熔化中（球对称角向平均）' : '→ qs<0 尾段辐射与对流净冷却中');
+    document.getElementById('coreFoot').textContent =
+      (st.q_MW>0?'净吸热':(st.q_MW<0?'净放热':'净热流近零'))+
+      (st.core<.001?' · 无固芯':(st.vi>0?' · 固芯边界外退':(st.vi<0?' · 固芯边界内移':' · 界面近静止')))+
+      (DATA.binder?' · 黏结相代理':' · 球对称近似');
   }
 
   function renderSplat(timeSec){
@@ -1995,9 +2106,28 @@
       document.getElementById('sKv6').textContent = imp.d_fin.toFixed(1) + 'μm / ' + (DATA.Tsub_C >= 200 ? '1.8e-7' : '8.5e-7');
     }
 
+    document.getElementById('impactHold').hidden=!imp.unresolved;
+    if(imp.unresolved){
+      ['sKv1','sKv2','sKv3','sKv4','sKv5','sKv6'].forEach(id=>document.getElementById(id).textContent='待复核');
+      sBadge.style.color='#FBBF24';
+      document.getElementById('splatFoot').textContent='临界工况 · 暂停层片与反弹判定';
+      if(scSplat.gl){scSplat.gl.clearColor(.05,.075,.12,1);scSplat.gl.clear(scSplat.gl.COLOR_BUFFER_BIT)}
+      return;
+    }
+    if(!imp.deposits){
+      ['sKv1','sKv3','sKv4','sKv6'].forEach(id=>document.getElementById(id).textContent='不适用');
+      document.getElementById('sKv5').textContent=(imp.fm*100).toFixed(1)+'% / 不计结合';
+      document.getElementById('splatFoot').textContent=imp.hits?'反弹或损耗风险 · 不报告沉积层片':'过喷 · 未命中基体';
+      if((!imp.hits || imp.code!=='unmelted') && scSplat.gl){scSplat.gl.clearColor(.05,.075,.12,1);scSplat.gl.clear(scSplat.gl.COLOR_BUFFER_BIT)}
+      return;
+    }
+    if(probeProgress<1) {
+      document.getElementById('splatFoot').textContent='当前粒子飞行中 · 右侧数值为靶面预测';
+      return;
+    }
     const tauVal = splatCycle * imp.tsol_us * 1.2;
     const subStage = splatCycle < 0.12 ? '触底冲击' : (splatCycle < 0.42 ? '径向铺展' : (tauVal < imp.tsol_us ? '柱状凝固(存液相)' : '完全凝固'));
-    document.getElementById('splatFoot').textContent = '铺展慢放 ×10⁶ · τ = ' + tauVal.toFixed(1) + ' μs · ' + subStage;
+    document.getElementById('splatFoot').textContent = '铺展示意 · τ = ' + tauVal.toFixed(1) + ' μs · ' + subStage;
   }
 
   // 高清合成三维视频导出（保持左右图文分栏无遮挡合成）
@@ -2028,6 +2158,7 @@
     }
     recording = true;
     playing = true; syncPlayBtn();
+    lockedPhase=null;
     probeProgress = 0.0;
     splatCycle = 0.0;
     btnRec.classList.add('recording');
@@ -2039,7 +2170,7 @@
       cctx.fillRect(0, 0, 1280, 700);
       cctx.fillStyle = '#F8FAFC';
       cctx.font = '600 18px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
-      cctx.fillText((DATA.is_wire ? '送丝等离子雾化喷涂' : '大气等离子送粉喷涂') + '守恒耦合三维演化 — ' + DATA.powder_name, 26, 34);
+      cctx.fillText((DATA.is_wire ? '送丝等离子雾化喷涂' : '大气等离子送粉喷涂') + ' · ' + DATA.torch_key + ' · 三维示意（未实测） · ' + DATA.powder_name + (DATA.win ? '' : ' · 暂无可用区间'), 26, 34);
       cctx.font = '13px "Times New Roman", "Noto Sans SC", "Microsoft YaHei UI", serif';
       cctx.fillStyle = '#94A3B8';
       cctx.fillText(document.getElementById('mainHeadLeft').textContent + ' · ' + document.getElementById('mainHeadRight').textContent, 26, 56);

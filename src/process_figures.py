@@ -1247,17 +1247,14 @@ def _draw_tree(fw, ctx, nodes, root, op, maxd, boost, fid, kind, method, note, s
                      "x": pos[i][0], "y": pos[i][1], **sel})
     data = pd.DataFrame(rows)
     n_leaves = int((data["is_leaf"] | data["collapsed"]).sum())
-    fig, ax = fw.new("double", max(55, 22 * (maxd + 1)))
+    fig, ax = fw.new("double", max(58, 24 * (maxd + 1)))
     fs = 5
     us = _u(N, t)
     verify = []
+    node_texts = {}
+    wrap_w = 16 if n_leaves >= 7 else 20
     for _, rr in data.iterrows():
         x, yv = rr["x"], rr["y"]
-        if rr["parent"] >= 0:
-            px, py = pos[int(rr["parent"])]
-            ax.plot([px, x], [py - 0.12, yv + 0.12], color=GREY, lw=0.5, zorder=1)
-            ax.text((px + x) / 2, (py + yv) / 2, P[rr["branch"]], fontsize=fs, color="#555555", ha="center",
-                    va="center", bbox={"boxstyle": "round,pad=0.1", "fc": "#FFFFFF", "ec": "none"})
         nid = int(rr["node_id"])
         if rr["collapsed"]:
             txt = P["more"].format(n=_nf(rr["n"], 4)).replace("n =", f"{nlab} =")
@@ -1270,8 +1267,11 @@ def _draw_tree(fw, ctx, nodes, root, op, maxd, boost, fid, kind, method, note, s
                            lambda d, _i=nid: float(d.loc[d["node_id"] == _i, "value"].iloc[0])))
         else:
             fu = N.unit(rr["feature"]) if rr["feature"] in ctx.num else ""
-            txt = f"{N.name(rr['feature'])} {op} {_nf(rr['threshold'], 4)}{(' ' + fu) if fu else ''}\n" \
-                  f"{nlab} = {_nf(rr['n'], 4)}"
+            cond_line = PV._wrap_label(
+                f"{N.name(rr['feature'])} {op} {_nf(rr['threshold'], 4)}{(' ' + fu) if fu else ''}",
+                wrap_w,
+            )
+            txt = f"{cond_line}\n{nlab} = {_nf(rr['n'], 4)}"
             if not boost and np.isfinite(rr["value"]):
                 txt += f"\nŷ = {_nf(rr['value'])}"
             fc = "#DCEBF7"
@@ -1279,11 +1279,31 @@ def _draw_tree(fw, ctx, nodes, root, op, maxd, boost, fid, kind, method, note, s
                            lambda d, _i=nid: float(d.loc[d["node_id"] == _i, "threshold"].iloc[0])))
         verify.append((f"节点 {nid} 样品数", float(rr["n"]),
                        lambda d, _i=nid: float(d.loc[d["node_id"] == _i, "n"].iloc[0])))
-        ax.text(x, yv, txt, fontsize=fs, ha="center", va="center", zorder=2,
-                bbox={"boxstyle": "round,pad=0.3", "fc": fc, "ec": "#555555", "lw": 0.4})
-    ax.set_xlim(-0.6, max(n_leaves - 0.4, 0.6))
-    ax.set_ylim(-maxd - 0.6, 0.6)
+        node_texts[nid] = ax.text(x, yv, txt, fontsize=fs, ha="center", va="center", zorder=2,
+                                  bbox={"boxstyle": "round,pad=0.28", "fc": fc, "ec": "#555555", "lw": 0.4})
+    ax.set_xlim(-0.68, max(n_leaves - 0.32, 0.68))
+    ax.set_ylim(-maxd - 0.65, 0.65)
     ax.axis("off")
+    fig.tight_layout()
+    fig.canvas.draw()
+    inv_tr = ax.transData.inverted()
+    node_boxes = {}
+    for nid, tx in node_texts.items():
+        bb = tx.get_bbox_patch().get_window_extent()
+        (x0, y0), (x1, y1) = inv_tr.transform([[bb.x0, bb.y0], [bb.x1, bb.y1]])
+        node_boxes[nid] = (x0, y0, x1, y1)
+    for _, rr in data.iterrows():
+        if rr["parent"] >= 0:
+            pid = int(rr["parent"])
+            cid = int(rr["node_id"])
+            px, _ = pos[pid]
+            cx, _ = rr["x"], rr["y"]
+            py_bot = node_boxes[pid][1]
+            cy_top = node_boxes[cid][3]
+            ax.plot([px, cx], [py_bot, cy_top], color=GREY, lw=0.55, zorder=1)
+            ax.text((px + cx) / 2, (py_bot + cy_top) / 2, P[rr["branch"]], fontsize=fs, color="#555555",
+                    ha="center", va="center", zorder=1.5,
+                    bbox={"boxstyle": "round,pad=0.1", "fc": "#FFFFFF", "ec": "none"})
     r0 = data.iloc[0]
     if r0["is_leaf"]:
         raise Skip("代表树只有一个叶节点（模型没有做任何分裂，常见于样品数小于 2 × 最小叶样品数），没有分裂可画")
@@ -2286,6 +2306,17 @@ def load_pinn_design(path) -> dict:
     return d
 
 
+def _pretty_pinn_sym(s: str) -> str:
+    """将常见下标写法（如 I_1、Q_{Ar}、L_PDE）格式化为紧凑易读符号，避免生硬花括号或长英文列名挤破节点圆圈。"""
+    import re
+    t = str(s or "").strip()
+    sub_map = str.maketrans("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+    t = re.sub(r"_\{(\d+)\}", lambda m: m.group(1).translate(sub_map), t)
+    t = re.sub(r"_(\d+)\b", lambda m: m.group(1).translate(sub_map), t)
+    t = re.sub(r"_\{([A-Za-z0-9_\\]+)\}", lambda m: "(" + m.group(1).replace("\\mathrm", "").strip("{}") + ")", t)
+    return t
+
+
 def _arch_layout(design, max_nodes=6):
     """节点与连线坐标（matplotlib 与 TikZ 共用同一套坐标，保证两种输出一致）。"""
     layers = [("input", [str(x.get("symbol") or x["name"]) for x in design["inputs"]])]
@@ -2300,7 +2331,9 @@ def _arch_layout(design, max_nodes=6):
             width = spec
             labels = [""] * min(spec, max_nodes)
         n_draw = len(labels)
-        ys = np.linspace((n_draw - 1) / 2, -(n_draw - 1) / 2, n_draw) * 0.8
+        # 当输入/输出节点超过 6 个时自动压缩层内垂直间距，确保顶底高度与隐藏层 [-2.0, +2.0] 对齐且绝不削顶
+        step_y = min(0.8, 4.0 / max(n_draw - 1, 1)) if n_draw > 1 else 0.8
+        ys = np.linspace((n_draw - 1) / 2, -(n_draw - 1) / 2, n_draw) * step_y
         for k, yv in enumerate(ys):
             nodes.append({"element": "node", "layer": lname, "layer_index": li, "index": k, "label": labels[k],
                           "width": width, "x": li * 1.6, "y": float(yv), "omitted": (not isinstance(spec, list)) and
@@ -2317,20 +2350,30 @@ def _arch_layout(design, max_nodes=6):
 
 
 def draw_pinn_architecture(fw, design: dict, fid="p5_pinn_architecture", target="", source="design"):
+    from matplotlib.patches import FancyBboxPatch
     lang = fw.lang
     P = PT[lang]
     layers, nodes, edges = _arch_layout(design)
     losses = list(design.get("losses") or [{"key": "pde", "label": P["pinn_pde"]}, {"key": "bc", "label": P["pinn_bc"]},
                                            {"key": "data", "label": P["pinn_data"]}])
-    fig, ax = fw.new("double", 78)
+    fig, ax = fw.new("double", 80)
     for e in edges:
         ax.plot([e["x"], e["x_end"]], [e["y"], e["y_end"]], color="#BBBBBB", lw=0.3, zorder=1)
     colors_ = {"input": SKY, "output": ORANGE}
+    left_label_texts = []
     for nd in nodes:
         c = colors_.get(nd["layer"], "#FFFFFF")
-        ax.scatter(nd["x"], nd["y"], s=70, facecolor=c, edgecolor="#333333", lw=0.6, zorder=3)
+        ax.scatter(nd["x"], nd["y"], s=74, facecolor=c, edgecolor="#333333", lw=0.6, zorder=3)
         if nd["label"]:
-            ax.text(nd["x"], nd["y"], nd["label"], ha="center", va="center", fontsize=6, zorder=4)
+            disp_lbl = _pretty_pinn_sym(nd["label"])
+            # 单/双短字符（如 x, r, t, T, u, I₁）置入圆心；多字符符号（如 Q(Ar) 或列名）外置到圆圈左侧防止刺穿圆周
+            if nd["layer"] == "input" and len(disp_lbl) > 2:
+                lt = ax.text(nd["x"] - 0.22, nd["y"], disp_lbl, ha="right", va="center", fontsize=5.5, zorder=4)
+                left_label_texts.append(lt)
+            elif nd["layer"] == "output" and len(disp_lbl) > 2:
+                ax.text(nd["x"], nd["y"] + 0.28, disp_lbl, ha="center", va="bottom", fontsize=5.5, zorder=4)
+            else:
+                ax.text(nd["x"], nd["y"], disp_lbl, ha="center", va="center", fontsize=5.8, zorder=4)
     xmax = max(nd["x"] for nd in nodes)
     ymin = min(nd["y"] for nd in nodes)
     for li, (lname, spec) in enumerate(layers):
@@ -2344,56 +2387,83 @@ def draw_pinn_architecture(fw, design: dict, fid="p5_pinn_architecture", target=
             if spec > 6:
                 ax.text(lx, ymin - 0.45, "⋮", ha="center", va="center", fontsize=8)
         ax.text(lx, ymin - 0.95, title, ha="center", va="top", fontsize=6)
-    # 物理损失项：先放文字框，量出实际边框后再按边框连线（连线不穿过文字框）
-    bx = xmax + 2.4
-    lys = np.linspace(0.9, -1.1, len(losses))
-    y_tot = float(lys[-1]) - 1.35
-    ax.set_xlim(-0.6, bx + 3.4)
-    ax.set_ylim(min(ymin - 1.6, y_tot - 0.7), 2.9)
+    # 物理损失项：统一列宽矩形框，消除自适应文字框左右锯齿参差，并补齐输出层到扇出汇合点的连线
+    bx = xmax + 2.55
+    lys = np.linspace(0.95, -1.10, len(losses))
+    y_tot = float(lys[-1]) - 1.38
+    ax.set_xlim(-1.45 if left_label_texts else -0.65, bx + 3.65)
+    ax.set_ylim(min(ymin - 1.65, y_tot - 0.72), 2.95)
     ax.axis("off")
-    box = {"boxstyle": "round,pad=0.3", "lw": 0.5}
-    t_ad = ax.text(bx, 2.25, P["arch_ad"] + "\n" + str(design.get("autodiff") or "∂/∂x, ∂/∂t, ∇²"), ha="center", va="center", fontsize=6,
-                   bbox={**box, "fc": "#F2F2F2", "ec": "#555555"})
+    ad_txt = P["arch_ad"] + "\n" + str(design.get("autodiff") or "∂/∂x, ∂/∂t, ∇²")
+    t_ad = ax.text(bx, 2.25, ad_txt, ha="center", va="center", fontsize=5.8, zorder=4)
     loss_rows, t_loss = [], []
     short = {"pde": "PDE", "bc": "BC", "data": "Data"}
     for (ly, L) in zip(lys, losses):
         txt = str(L.get("label") or L["key"])
         if L.get("expression"):
             txt += "\n" + str(L["expression"])
-        t_loss.append(ax.text(bx, ly, txt, ha="center", va="center", fontsize=5.5,
-                              bbox={**box, "fc": "#FCE4D6", "ec": VERM}))
+        t_loss.append(ax.text(bx, ly, txt, ha="center", va="center", fontsize=5.5, zorder=4))
         loss_rows.append({"element": "loss", "layer": "loss", "label": str(L.get("label") or L["key"]),
                           "key": L["key"], "weight": L.get("weight"), "expression": L.get("expression", ""),
                           "x": bx, "y": float(ly)})
     tot = " + ".join((f"λ_{short.get(L['key'], L['key'])}" if L.get("weight") is None else
                       _nf(float(L["weight"]))) + f"·L_{short.get(L['key'], L['key'])}" for L in losses)
-    t_tot = ax.text(bx, y_tot, f"{P['arch_total']}\nL = {tot}", ha="center", va="center", fontsize=5.5,
-                    bbox={**box, "fc": "#FFFFFF", "ec": "#000000", "lw": 0.6})
+    t_tot = ax.text(bx, y_tot, f"{P['arch_total']}\nL = {tot}", ha="center", va="center", fontsize=5.5, zorder=4)
     fig.tight_layout()
     fig.canvas.draw()
     inv = ax.transData.inverted()
 
-    def ext(tx):
-        bb = tx.get_bbox_patch().get_window_extent()
+    def text_ext(tx):
+        bb = tx.get_window_extent()
         (x0, y0), (x1, y1) = inv.transform([[bb.x0, bb.y0], [bb.x1, bb.y1]])
         return x0, y0, x1, y1
-    arrow = {"arrowstyle": "-|>", "lw": 0.5, "color": "#777777", "mutation_scale": 6, "shrinkA": 0, "shrinkB": 1}
-    src = (xmax + 0.3, 0.0)
-    a0, a1_, a2_, a3 = ext(t_ad)
+
+    raw_ad = text_ext(t_ad)
+    raw_losses = [text_ext(tx) for tx in t_loss]
+    raw_tot = text_ext(t_tot)
+    pad_x, pad_y = 0.20, 0.16
+    # 自动微分框与各分项损失框统一使用对齐的列宽 col_half_w，左右边缘严格竖直成列
+    col_half_w = max([(e[2] - e[0]) / 2 for e in [raw_ad, *raw_losses]]) + pad_x
+
+    def add_aligned_box(y_center, raw_e, half_w, fc, ec, lw=0.55):
+        h_half = (raw_e[3] - raw_e[1]) / 2 + pad_y
+        x0, y0 = bx - half_w, y_center - h_half
+        patch = FancyBboxPatch((x0, y0), 2 * half_w, 2 * h_half,
+                               boxstyle="round,pad=0.02,rounding_size=0.10",
+                               facecolor=fc, edgecolor=ec, linewidth=lw, zorder=2.5)
+        ax.add_patch(patch)
+        return (x0, y0, bx + half_w, y_center + h_half)
+
+    a0, a1_, a2_, a3 = add_aligned_box(2.25, raw_ad, col_half_w, "#F2F2F2", "#555555", 0.5)
+    exts = [add_aligned_box(float(ly), re, col_half_w, "#FCE4D6", VERM, 0.55) for ly, re in zip(lys, raw_losses)]
+    tot_half_w = max(col_half_w, (raw_tot[2] - raw_tot[0]) / 2 + pad_x)
+    tx0, ty0, tx1, ty1 = add_aligned_box(y_tot, raw_tot, tot_half_w, "#FFFFFF", "#000000", 0.6)
+
+    # 输出层各神经元汇聚到扇出节点 src，再整齐投向自动微分框与各损失分项框
+    out_nodes = [nd for nd in nodes if nd["layer"] == "output"]
+    y_hub = float(np.mean([nd["y"] for nd in out_nodes])) if out_nodes else 0.0
+    src = (xmax + 0.48, y_hub)
+    for ond in out_nodes:
+        ax.plot([ond["x"] + 0.13, src[0]], [ond["y"], src[1]], color="#777777", lw=0.5, zorder=2)
+    ax.scatter([src[0]], [src[1]], s=8, facecolor="#777777", edgecolor="none", zorder=3)
+
+    arrow = {"arrowstyle": "-|>", "lw": 0.55, "color": "#777777", "mutation_scale": 6, "shrinkA": 0, "shrinkB": 1}
     ax.annotate("", xy=(a0, (a1_ + a3) / 2), xytext=src, arrowprops=arrow)
-    exts = [ext(tx) for tx in t_loss]
     for (x0, y0, x1, y1), L in zip(exts, losses):
         ax.annotate("", xy=(x0, (y0 + y1) / 2), xytext=src, arrowprops=arrow)
         if L["key"] == "pde":                      # 方程残差用到自动微分
-            ax.annotate("", xy=((x0 + x1) / 2, y1), xytext=((a0 + a2_) / 2, a1_),
+            ax.annotate("", xy=(bx, y1), xytext=(bx, a1_),
                         arrowprops={**arrow, "color": "#333333"})
-    tx0, ty0, tx1, ty1 = ext(t_tot)
-    bus = max([e[2] for e in exts] + [tx1]) + 0.25
+    bus = max([e[2] for e in exts] + [tx1]) + 0.30
     for x0, y0, x1, y1 in exts:
-        ax.plot([x1, bus], [(y0 + y1) / 2] * 2, color="#333333", lw=0.5)
-    ax.plot([bus, bus], [(exts[0][1] + exts[0][3]) / 2, (ty0 + ty1) / 2], color="#333333", lw=0.5)
+        ax.plot([x1, bus], [(y0 + y1) / 2] * 2, color="#333333", lw=0.55)
+    ax.plot([bus, bus], [(exts[0][1] + exts[0][3]) / 2, (ty0 + ty1) / 2], color="#333333", lw=0.55)
     ax.annotate("", xy=(tx1, (ty0 + ty1) / 2), xytext=(bus, (ty0 + ty1) / 2),
                 arrowprops={**arrow, "color": "#333333"})
+    x_left_lim = -0.65
+    if left_label_texts:
+        x_left_lim = min(-0.85, min(text_ext(lt)[0] for lt in left_label_texts) - 0.18)
+    ax.set_xlim(x_left_lim, bus + 0.32)
     data = pd.concat([pd.DataFrame(nodes), pd.DataFrame(edges), pd.DataFrame(loss_rows)], ignore_index=True)
     hidden = design["hidden"]
     sep = "、" if lang == "zh" else ", "

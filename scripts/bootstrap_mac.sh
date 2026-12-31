@@ -18,7 +18,7 @@ if [ -x "$PY_EXE" ] && [ -f "$VENV_DIR/.mlp_ready" ]; then
 fi
 
 echo "============================================================"
-echo "  科研机器学习平台 V4.2.0 · macOS 首次自动配置环境"
+echo "  科研机器学习平台 V4.2.1 · macOS 首次自动配置环境"
 echo "  （无需预装 Python / Homebrew，仅首次运行需联网约 1-3 分钟）"
 echo "============================================================"
 
@@ -101,6 +101,7 @@ if sp_list:
         omp_src = omp_cands[0]
         targets = [
             venv / "lib" / "libomp.dylib",
+            Path(sys.base_prefix) / "lib" / "libomp.dylib",
             sp / "xgboost" / "lib" / "libomp.dylib",
             sp / "lightgbm" / "lib" / "libomp.dylib",
         ]
@@ -108,6 +109,12 @@ if sp_list:
             if dst.parent.is_dir() and not dst.exists():
                 shutil.copy2(omp_src, dst)
                 subprocess.run(["codesign", "--force", "--sign", "-", str(dst)],
+                               capture_output=True, check=False)
+        for dylib in (sp / "xgboost" / "lib" / "libxgboost.dylib", sp / "lightgbm" / "lib" / "lib_lightgbm.dylib"):
+            if dylib.is_file():
+                subprocess.run(["install_name_tool", "-add_rpath", "@loader_path", str(dylib)],
+                               capture_output=True, check=False)
+                subprocess.run(["codesign", "--force", "--sign", "-", str(dylib)],
                                capture_output=True, check=False)
         print(f"[ OK ] 已自动部署内置 OpenMP 动态库 ({omp_src.name})")
 PYEOF

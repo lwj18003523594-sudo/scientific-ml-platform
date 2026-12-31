@@ -101,7 +101,19 @@ def predict_std(spec, est, X):
         return None
 
 
-def fit(est, X, y, sample_weight=None, spec=None):
+def fit(est, X, y, sample_weight=None, spec=None, sigma=None):
+    if sigma is not None and spec is not None and "sigma_alpha" in spec.capabilities and not isinstance(est, TransformedTargetRegressor):
+        try:
+            s_arr = np.asarray(sigma, float)
+            if len(s_arr) == len(y) and np.isfinite(s_arr).all() and (s_arr > 0).all():
+                y_arr = np.asarray(y, float)
+                y_sd = float(np.std(y_arr))
+                inner = est.named_steps["model"] if isinstance(est, Pipeline) and "model" in est.named_steps else est
+                scale = y_sd if (getattr(inner, "normalize_y", False) and y_sd > 1e-12) else 1.0
+                alpha_vec = np.clip((s_arr / scale) ** 2, 1e-8, 10.0)
+                inner.set_params(alpha=alpha_vec)
+        except Exception:  # noqa: BLE001
+            pass
     if sample_weight is not None and spec is not None and "sample_weight" in spec.capabilities:
         try:
             if isinstance(est, TransformedTargetRegressor):

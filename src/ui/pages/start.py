@@ -108,7 +108,7 @@ def _home():
 
 # ---------------------------------------------------------------- 1 上传
 def _upload(f):
-    C.page_header("上传数据", "支持 Excel 和 CSV。平台只读取，不改动原文件。", eyebrow="STEP 01 · DATA UPLOAD")
+    C.page_header("上传数据", "支持 Excel 和 CSV。平台只读取，不改动原文件。", eyebrow="第一步 · 上传数据")
     # 「把 Excel 或 CSV 拖到这里」由上传区内部显示（components.css 上传区样式），标签只留给读屏软件
     up = st.file_uploader("把 Excel 或 CSV 拖到这里", type=["csv", "xlsx", "xls"], key="upload",
                           label_visibility="collapsed")
@@ -140,7 +140,7 @@ def _upload(f):
     C.table(df.head(1))
     with C.action_bar("下一步：数据体检，大约几秒。"):
         if C.primary("下一步", "to_check", width="stretch"):
-            _set(step=1, path=str(path), sheet=sheet, demo=False, dataset_id=None, parent_dataset_id=None, domain=None, roles=None)
+            _set(step=1, path=str(path), sheet=sheet, demo=(getattr(path,"parent",None)==K.ACC_DIR), dataset_id=None, parent_dataset_id=None, domain=None, roles=None)
             st.rerun()
 
 
@@ -213,11 +213,11 @@ def _checkup(f, expert):
                 value=bool(f.get("enrich_powder", False)),
                 key="enrich_powder_tog",
             )
-        m_info = can_compute_mechanistic_priors(df)
+        m_info = can_compute_mechanistic_priors(df[[c for c in df if roles.get(c)=="feature"]])
         if m_info.get("applicable"):
             m_cols_zh = "、".join(K.col_label(c) for c in m_info["matched_inputs"][:5])
             mechanistic_priors = st.toggle(
-                f"派生零泄漏 L0 物理机理先验特征（已识别 {m_cols_zh}；仅由可控输入列解算有效比焓、表面温度、法向速度、体积熔融度、铺展比与冲击数 K 先验，预测与寻优时自动物理耦合）",
+                f"加入 L0 机理先验（识别到 {m_cols_zh}）。无材料列时默认 8YSZ，未输入分路电压时使用等效电流。未解析双弧相互作用。",
                 value=bool(f.get("mechanistic_priors", False)),
                 key="mech_prior_tog",
             )
@@ -275,13 +275,12 @@ def _questions(f, expert):
         default = [c for c in prev if c in cand_cols] or [c for c, r in roles.items() if r == "target" and c in cand_cols]
         with C.sheet("qcard_0"):
             _ask("要预测哪一列？", "可同时勾选任意多个阶段的目标指标（飞行温速、熔融铺展、涂层缺陷、结合强度与硬度等）。", step_lbl)
-            with st.container(horizontal=True, horizontal_alignment="center"):
-                st.pills("要预测的列", cand_cols, selection_mode="multi", default=default,
+            st.pills("要预测的列", cand_cols, selection_mode="multi", default=default,
                          format_func=_pill_lbl, key="q1", label_visibility="collapsed")
             if forb:
                 C.caption(f"物理变量保护：对激波胞格高度敏感的单点指标（{', '.join(sorted(forb))}）已自动从目标候选中屏蔽。")
             else:
-                C.caption("提示：此处展示的是当前表格包含的实测列；若需推演 19 种粉末从加热、熔化、飞行到撞击铺展的完整物理过程，也可随时打开顶部「预测 → 颗粒喷涂全过程演化」。")
+                C.caption("提示：此处展示的是当前表格包含的实测列；若需推演多种粉末从加热、熔化、飞行到撞击铺展的完整物理过程，也可随时打开顶部「预测 → 颗粒喷涂全过程演化」。")
             _unsure("q1", "平台按列名和数值类型推断出最可能是「结果」的列，已经替你选好。不确定就保持默认。")
         with C.action_bar("选好后进入下一个问题。"):
             if C.primary("下一步", "q1_next", width="stretch", disabled=not st.session_state.get("q1")):
@@ -295,13 +294,12 @@ def _questions(f, expert):
         opts = [NO_GROUP] + [c for c in cols if c not in f.get("targets", [])]
         with C.sheet("qcard_1"):
             _ask("哪一列表示独立的实验批次或文献来源？", "同一批次的数据在交叉验证时会整批留出，防止虚高评估。", step_lbl)
-            with st.container(horizontal=True, horizontal_alignment="center"):
-                st.pills("批次列", opts, default=g_def if g_def in opts else NO_GROUP,
+            st.pills("批次列", opts, default=g_def if g_def in opts else NO_GROUP,
                          format_func=_pill_lbl,
-                         key="q2", label_visibility="collapsed", on_change=_advance)
+                         key="q2", label_visibility="collapsed")
             _unsure("q2", "同一天、同一炉或同一篇文献得到的数据算一个批次。表格里没有这样的列时选第一项，"
                           "平台会把输入条件完全相同的行当作一组。")
-        with C.action_bar("选好会自动进入下一个问题。"):
+        with C.action_bar("选好后点击下一步。"):
             if C.primary("下一步", "q2_next", width="stretch"):
                 _advance()
                 st.rerun()
@@ -331,6 +329,7 @@ def _questions(f, expert):
                            format_func=lambda k: m_labels.get(k, k),
                            placeholder="请选择要参与对比的模型（留空则由平台自动筛选）",
                            disabled=(cur_mode != "L3"), key="manual")
+            st.caption("仅使用 CPU 时，TabICL 和 TabPFN 需在专家手动模式中指定。多折验证会增加训练用时。")
             if picked_dom.supports_pinn_spray:
                 from src.core import pinn_physics as PPH
                 cand_feats = [str(c) for c, r in roles.items() if r == "feature"]

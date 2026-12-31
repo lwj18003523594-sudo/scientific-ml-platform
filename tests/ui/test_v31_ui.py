@@ -70,7 +70,18 @@ def test_card_reveal_plays_once_per_session(ui_ws, monkeypatch):
     ws, runs, grades = ui_ws
     rid = runs["good"]
     if not any(g in ("A", "B") for g in grades["good"].values()):
-        pytest.skip("该运行没有 A / B 档目标（C / D 档本来就不播放动画）")
+        # Use a separate, genuinely trained positive control. Never alter a grade to test the animation.
+        import numpy as np
+        import pandas as pd
+        from src.core.pipeline import RunConfig,run
+        rng=np.random.default_rng(919)
+        x,z=rng.normal(size=(2,160))
+        data=pd.DataFrame(dict(batch_id=np.arange(160)//4,x=x,z=z,y=5*x-2*z+rng.normal(size=160)*1.4))
+        ws=ws.parent/"reveal_control"
+        result=run(RunConfig(data=data,targets=["y"],workspace=str(ws),only_models=["ridge"],mode="L3",
+            master_seed=712,nested=True,stability=False,loo_reference=False,tune=False,features=["x","z"]))
+        assert result["results"]["y"]["grade"]["grade"] in ("A","B")
+        rid=result["run_id"]
     # 注意：页面注入的样式表里本来就有 .mlp-reveal / .mlp-static 规则，只能检查元素自己的 class
     reveal = re.compile(r'<article class="[^"]*\bmlp-reveal\b')
     at = _app(monkeypatch, ws, mode="novice", page="results", run=rid)

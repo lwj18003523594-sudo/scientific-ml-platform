@@ -54,7 +54,7 @@ def _list_drawer(df: pd.DataFrame, key: str, detail_fn, search_cols: list | None
 
 # ---------------------------------------------------------------- ② 数据管理
 def render_data(expert=True):
-    C.page_header("数据管理", "已上传的数据集与它们的体检结果。新数据从「平台首页」上传。", eyebrow="DATA REGISTRY & CHECKUP")
+    C.page_header("数据管理", "已上传的数据集与它们的体检结果。新数据从「平台首页」上传。")
     up = K.workspace().root / "data" / "uploads"
     files = sorted(
         (p for p in up.glob("*") if p.is_file() and not p.name.startswith(".")),
@@ -64,7 +64,7 @@ def render_data(expert=True):
     if not files:
         if C.empty_state("还没有上传过数据。上传一张表，体检结果会出现在这里。", "上传数据", "data_empty_go"):
             K.ml_set(flow={"step": 0})
-            K.go("train")
+            K.go("start")
         return
     df = pd.DataFrame([{"文件": K.clean_upload_filename(p.name), "大小（KB）": round(p.stat().st_size / 1024, 1),
                         "路径": str(p)} for p in files])
@@ -90,16 +90,25 @@ def render_train(expert=True):
     from . import start
     in_flow = start._flow().get("step", -1) >= 0
     if not in_flow:  # 页面结构固定：标题与一句说明 → 主内容（UI 规范第 3 节）
-        C.page_header("模型训练", "新建分析、查看后台任务、模型库与 PINN 物理规则库。", eyebrow="MODEL TRAINING · ZOO · PINN")
-    t1, t2, t3, t4 = st.tabs(["新建分析", "运行监视", "模型库", "PINN 物理规则"])
+        C.page_header(
+            "模型训练",
+            "新建分析、查看后台任务、模型库与 PINN 物理规则库。" if expert else "按向导上传实验表并发起分析，或查看后台运行进度。",
+        )
+    if not expert:
+        t1, t2 = st.tabs(["新建分析", "运行监视"])
+        t3 = t4 = None
+    else:
+        t1, t2, t3, t4 = st.tabs(["新建分析", "运行监视", "模型库", "PINN 物理规则"])
     with t1:
         start.render(expert=expert) if in_flow else _train_entry()
     with t2:
         _jobs()
-    with t3:
-        _zoo()
-    with t4:
-        _pinn_rules()
+    if t3 is not None:
+        with t3:
+            _zoo()
+    if t4 is not None:
+        with t4:
+            _pinn_rules()
 
 
 def _train_entry():

@@ -9,9 +9,6 @@
 venv/
 env/
 .venv*/
-/runtime/
-/ui.local.yaml
-/*.app/
 
 # ---- Python 缓存 ----
 __pycache__/

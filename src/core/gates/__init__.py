@@ -286,7 +286,7 @@ def r8(rule_results: list, hard_violation_share, policy):
 
 
 # ---------------------------------------------------------------- 可信度等级（第 7.2 节）
-GRADE_TEXT = {"A": "可以用于论文结论", "B": "可以使用，但必须注明局限", "C": "只能看趋势，不要当作定量结论",
+GRADE_TEXT = {"A": "内部验证表现良好，论文结论仍需独立验证", "B": "可以使用，但必须注明局限", "C": "只能看趋势，不要当作定量结论",
               "D": "数据还不够给出可靠结果"}
 
 
@@ -346,3 +346,26 @@ def how_to_climb(letter, tier, G, policy, nested_done: bool = False):
     if letter == "D":
         tips.append("修正体检报告中「必须处理」的问题，或补测后用同一协议重跑")
     return tips
+
+
+def effective_grade(r: dict, overridden_gates: list | set, policy=None) -> dict:
+    """结合账本追加的研究者放行记录（overrides）动态重算目标当前生效的可信度等级。"""
+    base_g = dict(r.get("grade") or {})
+    ov = [str(x) for x in (overridden_gates or [])]
+    if not ov or r.get("blocked"):
+        return base_g
+    from ..policy import load_policy
+    P = policy or load_policy()
+    gates_raw = r.get("gates") or []
+    g_objs = [g if isinstance(g, GateResult) else GateResult(str(g.get("gate", "")), str(g.get("level", "")))
+              for g in gates_raw]
+    tier = str(r.get("tier") or "T1")
+    nested_info = r.get("nested") or {}
+    nested_done = bool(nested_info.get("metrics") or nested_info.get("coverage") or nested_info.get("done"))
+    r3_g = next((g for g in gates_raw if isinstance(g, dict) and g.get("gate") == "R3"), None)
+    r3_delta = (r3_g.get("details") or {}).get("delta") if r3_g else None
+    cross_ratio = (r.get("cross_source") or {}).get("ratio")
+    # 有研究者覆盖时 grade() 内部已限制最高为 B（研究者覆盖），optimism_se 仅影响 A 档判定
+    gr = grade(g_objs, tier, nested_done, None, r3_delta, cross_ratio, ov, P)
+    gr["climb"] = how_to_climb(gr["grade"], tier, int(r.get("G") or 0), P, nested_done=nested_done)
+    return gr

@@ -50,7 +50,7 @@
 :root {
   --font-display: "MLP Times", "Times New Roman", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   --font-text: "MLP Times", "Times New Roman", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Microsoft YaHei UI", sans-serif;
-  --font-mono: "MLP Times", "Times New Roman", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", "Menlo", "Monaco", "Consolas", "Noto Sans Mono CJK SC", "PingFang SC", "Microsoft YaHei UI", monospace;
   --fs-display: 56px;
   --fw-display: 600;
   --lh-display: 1.15;

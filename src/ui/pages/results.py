@@ -51,6 +51,10 @@ def render_run(run_id: str, expert: bool, compact: bool = False):
         t = st.segmented_control("预测目标", targets, default=targets[0],
                                  format_func=K.col_label, key=f"tgt_{run_id}", required=True) or targets[0]
     r = res[t]
+    ov_gates = [o["gate"] for o in K.ledger().overrides(run_id) if o.get("target") == t]
+    if ov_gates:
+        from src.core import gates as GT
+        r = {**r, "grade": GT.effective_grade(r, ov_gates)}
     cols = list((man or {}).get("roles") or []) + targets
     # 标题行与右侧操作按钮保持单行垂直居中对齐，不再把结果包提示塞进右栏造成左侧大面积留白
     c1, c2 = st.columns([3, 2], vertical_alignment="center")
@@ -251,6 +255,7 @@ def _override(run_id, t, r=None):
             GT.check_override(run["mode"], g, reason)
             K.ledger().add_override(run_id, t, gate, reason)
             C.notice("已记录放行。", "结论最高只能是「B（研究者覆盖）」。", "图注会永久注明研究者覆盖。", "ok")
+            st.rerun()
         except GT.OverrideDenied as e:
             C.notice("不能放行。", str(e), "", "stop")
 
@@ -258,7 +263,7 @@ def _override(run_id, t, r=None):
 def render(expert: bool = False):
     rs = K.finished_runs(50)
     if not rs:
-        C.page_header("结果", "分析完成后，结论卡会出现在这里。", eyebrow="VERIFIED CONCLUSION & RELIABILITY GATES")
+        C.page_header("结果", "分析完成后，结论卡会出现在这里。")
         if C.empty_state("还没有结果。先上传一张表做一次一键分析。", "开始分析", "res_empty_go"):
             K.ml_set(flow={"step": 0})
             K.go("start")

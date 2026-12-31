@@ -51,13 +51,13 @@ if (Test-Path $PortablePyw) {
 # 1) 桌面主图标
 New-PlatformShortcut -LnkPath (Join-Path $Desktop "$AppName.lnk") -Target $launchTarget `
     -Arguments $launchArgs -Icon "assets\platform.ico" `
-    -Desc "科研机器学习平台 V4.2.0（纯 ML 绿色便携版）"
+    -Desc "科研机器学习平台 V4.2.1（纯 ML 绿色便携版）"
 
 # 2) 开始菜单：启动 / 停止 / 备份
 New-Item -ItemType Directory -Force -Path $StartDir | Out-Null
 New-PlatformShortcut -LnkPath (Join-Path $StartDir "$AppName.lnk") -Target $launchTarget `
     -Arguments $launchArgs -Icon "assets\platform.ico" `
-    -Desc "科研机器学习平台 V4.2.0（纯 ML 绿色便携版）"
+    -Desc "科研机器学习平台 V4.2.1（纯 ML 绿色便携版）"
 New-PlatformShortcut -LnkPath (Join-Path $StartDir "停止平台.lnk") -Target "powershell.exe" `
     -Arguments (Get-PsArgs "scripts\stop_platform.ps1") -Icon "assets\platform_stop.ico" `
     -Desc "结束科研机器学习平台的后台进程"

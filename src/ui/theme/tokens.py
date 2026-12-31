@@ -161,7 +161,8 @@ FONT_DISPLAY = ('"MLP Times", "Times New Roman", "Noto Serif SC", "Source Han Se
                 '"Songti SC", "STSong", "SimSun", serif')
 FONT_TEXT = ('"MLP Times", "Times New Roman", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", '
              '"PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Microsoft YaHei UI", sans-serif')
-FONT_MONO = '"MLP Times", "Times New Roman", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", serif'
+FONT_MONO = ('"SF Mono", "JetBrains Mono", "Cascadia Mono", "Menlo", "Monaco", "Consolas", '
+             '"Noto Sans Mono CJK SC", "PingFang SC", "Microsoft YaHei UI", monospace')
 TYPE = {  # 名称: (字号 px, 字重, 行高)
     "display": (56, 600, 1.15), "title1": (40, 600, 1.15), "title2": (28, 600, 1.25),
     "headline": (21, 600, 1.4), "body": (17, 400, 1.65), "callout": (15, 400, 1.6),

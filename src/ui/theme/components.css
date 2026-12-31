@@ -1,3 +1,10 @@
+.stApp .react-aria-ComboBox input[role="combobox"] {color:var(--text)!important;-webkit-text-fill-color:var(--text)!important}
+.stApp [data-testid="stCaptionContainer"] { opacity:1 !important; }
+.stApp .mlp-caption { color:var(--text-2)!important; }
+.stApp .st-key-hero_evo button {min-height:44px!important}
+@media (min-width: 900px) {
+ .stApp [class*="st-key-sheet_evo_fig"] .mlp-caption {min-height:3.2em}
+}
 /* 组件样式（V4.3 曦光极光 Aurora Dusk · 毛玻璃面板 + Taste 细节打磨版）。只引用 tokens.css 中的变量，不写颜色值和字号（U1）。 */
 
 /* ---------- 画布与全局光学排印渲染（Mistral 纯白编辑画布 + 暖奶油功能区 + 新罗马数字英文对齐） ---------- */
@@ -106,7 +113,12 @@ html, body, .stApp {
 [data-baseweb="tab-list"] button p { font-size: var(--fs-ctl); font-weight: 500; color: var(--text-2); }
 [data-baseweb="tab-highlight"] { display: none; }
 [data-baseweb="tab-border"] { display: none; }
-code, pre, .mlp-num,
+.mlp-num {
+  font-family: var(--font-display) !important;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+code, pre,
 [data-testid="stCode"] pre,
 [data-testid="stCode"] code {
   font-family: var(--font-mono) !important;
@@ -333,7 +345,10 @@ section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 
   font-size: var(--fs-ctl);
   font-weight: 500;
   color: var(--text);
-  line-height: 1.5;
+  line-height: 1.45;
+  min-height: 2.9em;
+  display: flex;
+  align-items: center;
   overflow-wrap: anywhere;
 }
 [class*="st-key-pctl_"] {
@@ -371,7 +386,7 @@ section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 
 }
 [class*="st-key-pnum_"] input {
   text-align: right;
-  font-family: var(--font-mono) !important;
+  font-family: var(--font-text) !important;
   font-variant-numeric: lining-nums tabular-nums;
   font-feature-settings: "lnum" 1, "tnum" 1;
   font-size: var(--fs-sub);
@@ -1255,8 +1270,9 @@ section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 
 .mlp-sel-item .sr { font-size: var(--fs-caption); line-height: 1.64; color: var(--text-2); margin: 0; }
 
 /* ---------- 五阶段颗粒喷涂演化流程条与三粒径铺展卡片 ---------- */
-.mlp-evo-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-14); margin: var(--s-20) 0 var(--s-24); }
+.mlp-evo-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-16); margin: var(--s-20) 0 var(--s-24); }
 .mlp-evo-step {
+  position: relative;
   background: var(--grad-card);
   border: 1px solid var(--hairline);
   border-radius: var(--r-card);
@@ -1264,6 +1280,27 @@ section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 
   text-align: center;
   box-shadow: var(--shadow-1);
   transition: transform var(--motion-fast) var(--ease-fast), border-color var(--motion-fast) var(--ease-fast), box-shadow var(--motion-fast) var(--ease-fast), background var(--motion-fast) var(--ease-fast);
+}
+.mlp-evo-step:not(:last-child)::after {
+  content: "arrow_forward";
+  font-family: "Material Symbols Rounded";
+  font-size: var(--fs-icon-sm);
+  line-height: 1;
+  color: var(--brand-blue);
+  background: var(--grad-card);
+  border: 1px solid var(--cream-border);
+  border-radius: var(--r-pill);
+  width: var(--s-20);
+  height: var(--s-20);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: calc(-0.5 * var(--s-16) - 0.5 * var(--s-20));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  pointer-events: none;
 }
 .mlp-evo-step:hover { transform: translateY(-2px); background: var(--cream-soft); border-color: var(--cream-border); box-shadow: var(--shadow-2); }
 .mlp-evo-step .mi {
@@ -1424,6 +1461,14 @@ section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 
 @media (max-width: 900px) {
   [data-testid="stMainBlockContainer"], .block-container { padding: var(--s-16) var(--s-20) var(--s-80); margin: var(--s-12) var(--s-10) var(--s-24); border-radius: var(--r-lg); }
   .mlp-grid3, .mlp-glossary, .mlp-sel-grid, .mlp-evo-flow, .mlp-splat-grid, .mlp-kpi-bar { grid-template-columns: 1fr; }
+  .mlp-evo-step:not(:last-child)::after {
+    content: "arrow_downward";
+    right: auto;
+    left: 50%;
+    top: auto;
+    bottom: calc(-0.5 * var(--s-16) - 0.5 * var(--s-20));
+    transform: translateX(-50%);
+  }
   .mlp-conc .why { grid-template-columns: 1fr; }
   .mlp-display { font-size: var(--fs-page); }
 }
@@ -1456,4 +1501,22 @@ section[data-testid="stSidebar"] { background: var(--cream-soft); border-right: 
   .mlp-card--click:hover, .mlp-feature:hover, .mlp-row:hover, .mlp-gloss-item:hover, .mlp-evo-step:hover, .mlp-splat-card:hover, .mlp-kpi-cell:hover,
   .stApp button:hover, .stApp button:active, [data-testid="stFileUploaderDropzone"]:hover { transform: none !important; }
   .mlp-skel i { animation: none !important; }
+}
+
+/* Allow the full choice set to wrap in Streamlit's group or its scroll container. */
+.stApp :is(.st-key-q1,.st-key-q2) :is([role$="group"],[data-testid="stButtonGroup"],div:has(>button)) {
+ flex-wrap:wrap!important; justify-content:center; max-width:100%; height:auto!important;
+ overflow:visible!important; row-gap:8px;
+}
+
+.st-key-spray_stage { container-type:inline-size; }
+@container (max-width:819px) {
+  .st-key-spray_stage [data-testid="stElementContainer"]:has(iframe),
+  .st-key-spray_stage iframe,
+  .st-key-spray_stage [data-testid="stIFrame"] { height:1160px !important; min-height:1160px !important; }
+}
+@container (max-width:480px) {
+  .st-key-spray_stage [data-testid="stElementContainer"]:has(iframe),
+  .st-key-spray_stage iframe,
+  .st-key-spray_stage [data-testid="stIFrame"] { height:1260px !important; min-height:1260px !important; }
 }

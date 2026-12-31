@@ -86,11 +86,20 @@ def export_package(path, *, estimator, fitted: bool, features: list, target: str
 def retention_decision(active: dict, challenger: dict, rule: dict | None = None) -> dict:
     """第 5.9 节：现行模型默认保持；全部满足才「推荐替换」，替换仍须研究者确认。"""
     a, c = active, challenger
+    targets = set(a.get("rmse") or {})
+    def valid(obj, key):
+        value = obj.get(key)
+        return isinstance(value, (int, float, np.integer, np.floating)) and np.isfinite(value) and value >= 0
+    complete = bool(targets) and targets == set(c.get("rmse") or {}) and all(
+        valid(a["rmse"], name) and valid(c["rmse"], name) and valid(c.get("se") or {}, name)
+        for name in targets)
+    phys = all(valid(d, key) for d in (a, c) for key in ("physics_block_rate", "fp_violations"))
     conds = {
-        "全部主目标 RMSE 更优": all(c["rmse"][t] < a["rmse"][t] for t in a["rmse"]),
-        "优势大于一倍校正标准误": all((a["rmse"][t] - c["rmse"][t]) > c.get("se", {}).get(t, 0.0) for t in a["rmse"]),
-        "物理拦截率不高于现行": c.get("physics_block_rate", 0) <= a.get("physics_block_rate", 0),
-        "第一性原理违反不多于现行": c.get("fp_violations", 0) <= a.get("fp_violations", 0),
+        "同一独立验证集": bool(a.get("holdout_id")) and a.get("holdout_id") == c.get("holdout_id"),
+        "全部主目标 RMSE 更优": bool(complete and all(c["rmse"][t] < a["rmse"][t] for t in targets)),
+        "优势大于一倍校正标准误": bool(complete and all(a["rmse"][t] - c["rmse"][t] > c["se"][t] for t in targets)),
+        "物理拦截率不高于现行": bool(phys and c["physics_block_rate"] <= a["physics_block_rate"] <= 1),
+        "第一性原理违反不多于现行": bool(phys and c["fp_violations"] <= a["fp_violations"]),
     }
     return {"recommend_replace": all(conds.values()), "conditions": conds, "requires_confirmation": True,
             "statements": ["小样本下候选差异常在折间波动内", "同时比较多个模型存在选优偏差", "文献数据不是本设备实测"]}
@@ -101,30 +110,39 @@ def backfill(base_dataset_id: str, new_rows: pd.DataFrame, active_package: str, 
     """通道 3：回填新批次 → 新数据集版本 → 盲测 → 挑战者 → 对比报告。"""
     from .predict import LoadedModel
     ws = Workspace(workspace)
-    led = ws.ledger()
     base = ws.datasets.load(base_dataset_id)
     combined = pd.concat([base, new_rows], ignore_index=True)
     rec = ws.datasets.put(combined, parent_id=base_dataset_id, note=f"回填 {len(new_rows)} 行新批次实测",
                           changes=[{"op": "append", "rows": int(len(new_rows))}])
-    led.add_dataset(rec)
+    with ws.ledger() as led:
+        led.add_dataset(rec)
     lm = LoadedModel(active_package, ws.root)
     pr = lm.predict(new_rows)
     tab = pr["table"]
     y = pd.to_numeric(new_rows[target], errors="coerce").to_numpy(float)
-    err = y - tab["prediction"].to_numpy(float)
-    blind = {"n": int(len(y)), "rmse": float(np.sqrt(np.nanmean(err ** 2))), "mae": float(np.nanmean(np.abs(err))),
+    pred = tab["prediction"].to_numpy(float)
+    valid = tab["shown"].to_numpy(bool) & np.isfinite(y) & np.isfinite(pred)
+    err = y[valid] - pred[valid]
+    blind = {"n": int(len(y)), "n_valid": int(valid.sum()), "n_excluded": int((~valid).sum()),
+             "rmse": float(np.sqrt(np.mean(err ** 2))) if len(err) else None,
+             "mae": float(np.mean(np.abs(err))) if len(err) else None,
              "domain": tab["domain"].value_counts().to_dict()}
     if "lower" in tab:
-        inside = (y >= tab["lower"]) & (y <= tab["upper"])
-        blind["coverage"] = float(np.mean(inside))
-        blind["mean_width"] = float(np.mean(tab["upper"] - tab["lower"]))
+        lo, hi = tab["lower"].to_numpy(float), tab["upper"].to_numpy(float)
+        paired = valid & np.isfinite(lo) & np.isfinite(hi) & (lo <= hi)
+        inside = (y[paired] >= lo[paired]) & (y[paired] <= hi[paired])
+        blind["n_interval"] = int(paired.sum())
+        blind["coverage"] = float(np.mean(inside)) if len(inside) else None
+        blind["mean_width"] = float(np.mean(hi[paired] - lo[paired])) if len(inside) else None
     res = run(RunConfig(data=combined, targets=[target], workspace=str(ws.root), **(run_kw or {})))
     ch = res["results"][target]
     comp = {"active_package": lm.manifest["package_id"], "blind_test": blind, "challenger_run": res["run_id"],
             "challenger_metrics": ch.get("champion_metrics"), "new_dataset": rec.id}
+    comp["comparison_note"] = "现行模型使用新增行，挑战者使用扩展数据交叉验证。两者缺少共同独立验证集，暂停替换建议。"
     comp["retention"] = retention_decision({"rmse": {target: blind["rmse"]}},
                                            {"rmse": {target: (ch.get("champion_metrics") or {}).get("RMSE", np.inf)}})
-    led.event(res["run_id"], "backfill", comp)
+    with ws.ledger() as led:
+        led.event(res["run_id"], "backfill", comp)
     out = ws.runs / res["run_id"] / "blind_test_report.json"
     out.write_text(json.dumps(comp, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     return comp

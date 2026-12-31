@@ -11,7 +11,7 @@ if [ ! -x "$ROOT/.venv_mac/bin/python" ] || [ ! -f "$ROOT/.venv_mac/.mlp_ready" 
 fi
 
 echo "============================================================"
-echo "  科研机器学习平台 V4.2.0 · macOS 可选扩展大模型安装工具"
+echo "  科研机器学习平台 V4.2.1 · macOS 可选扩展大模型安装工具"
 echo "  （TabPFN v2 / TabICLv2 / RealMLP / TabM + PyTorch）"
 echo "============================================================"
 echo "说明：核心 15 种机器学习模型、SHAP 与 3D 颗粒演化已内置可用；"

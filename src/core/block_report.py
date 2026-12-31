@@ -42,6 +42,29 @@ def maximin_points(existing: pd.DataFrame, bounds: dict, n: int, seed: int, n_po
     return out
 
 
+def _fmt_fact(v) -> str:
+    if isinstance(v, (bool, np.bool_)):
+        return str(v)
+    if isinstance(v, (int, np.integer)):
+        return str(int(v))
+    if isinstance(v, (float, np.floating)):
+        return f"{float(v):.4g}" if np.isfinite(v) else "—"
+    return str(v)
+
+
+def _col_zh_header(col: str) -> str:
+    if col == "补测编号":
+        return col
+    try:
+        from ..paper_v3 import Names
+        nm = Names("zh")
+        u = nm.unit(col)
+        zh = nm.name(col)
+        return f"{zh} ({u})" if (u and u not in zh) else zh
+    except Exception:  # noqa: BLE001
+        return col
+
+
 def build(target, gate_results, facts: dict, tier, G, policy, *, existing=None, bounds=None,
           must_record=None, seed=0, n_points=6) -> dict:
     blocking = [g for g in gate_results if g.level in ("hard", "release")]
@@ -56,23 +79,25 @@ def build(target, gate_results, facts: dict, tier, G, policy, *, existing=None, 
     sec4 = (f"补齐后用同一协议重跑：将进入 {nxt[0]} 档，"
             f"{'只能使用复杂度档 ≤ 2 的模型与基础模型，且必做嵌套验证' if nxt and nxt[0] == 'T1' else '可使用对应档位允许的全部模型'}。"
             if nxt else "补齐数据后用同一协议重跑。")
-    md = [f"# 拦截诊断书 · {target}", "", "## 1. 卡在哪道门"]
+    tgt_zh = _col_zh_header(target)
+    md = [f"# 拦截诊断书 · {tgt_zh}", "", "## 1. 卡在哪道门"]
     md += [f"- **{r['门']}（{r['判定']}）**：{r['说明']}" for r in sec1] or ["- 无"]
     md += ["", "## 2. 体检已确认的事实"]
-    md += [f"- {k}：{v}" for k, v in facts.items()]
+    md += [f"- {k}：{_fmt_fact(v)}" for k, v in facts.items()]
     md += ["", "## 3. 补测建议"]
     if nxt:
         md.append(f"- 达到 {nxt[0]} 档还差 **{nxt[1]}** 个独立批次。")
     if sec3.get("points"):
         cols = list(sec3["points"][0].keys())
+        hdrs = [_col_zh_header(c) for c in cols]
         md.append("- 距已有实验点最远的补测坐标（最大最小距离设计，工艺边界内）：")
         md.append("")
-        md.append("| " + " | ".join(cols) + " |")
+        md.append("| " + " | ".join(hdrs) + " |")
         md.append("|" + "---|" * len(cols))
         for p in sec3["points"]:
             md.append("| " + " | ".join(f"{p[c]:.4g}" if isinstance(p[c], float) else str(p[c]) for c in cols) + " |")
     if sec3["must_record"]:
-        md.append("- 必须同步记录的协变量：" + "、".join(sec3["must_record"]))
+        md.append("- 必须同步记录的协变量：" + "、".join(_col_zh_header(c) for c in sec3["must_record"]))
     md += ["", "## 4. 补齐后怎么重跑", f"- {sec4}"]
     return {"target": target, "gates": sec1, "facts": facts, "supplement": sec3, "rerun": sec4,
             "markdown": "\n".join(md)}

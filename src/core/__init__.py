@@ -7,4 +7,4 @@
 - 不在运行期替换任何模块的函数或全局变量；学习器、单调约束、种子一律显式传参；
 - 所有阈值来自 config/policy.yaml，所有随机性来自运行主种子（numpy SeedSequence 派生）。
 """
-CORE_VERSION = "4.2.0"
+CORE_VERSION = "4.2.1"

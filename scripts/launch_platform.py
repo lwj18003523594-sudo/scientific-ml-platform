@@ -225,7 +225,7 @@ def acquire_single_instance():
 def _mac_omp_dirs(py_exe: Path) -> list[str]:
     """在 macOS 下收集内置 OpenMP (libomp.dylib) 目录，免除用户手动 brew install libomp。"""
     dirs: list[str] = []
-    env_root = py_exe.resolve().parent.parent
+    env_root = py_exe.absolute().parent.parent
     for pat in ("lib/python*/site-packages/sklearn/.dylibs", "lib"):
         for d in env_root.glob(pat):
             if (d / "libomp.dylib").exists():
@@ -309,7 +309,8 @@ def main():
     # 1) 检查本实例是否已在当前机器上运行
     if not a.health_url:
         st_info = _read_instance_state()
-        if (st_info.get("root") == str(ROOT.resolve())
+        if (st_info.get("version")==_current_version()
+                and st_info.get("root") == str(ROOT.resolve())
                 and st_info.get("os") == sys.platform
                 and _pid_alive(st_info.get("pid"))
                 and isinstance(st_info.get("port"), int)):

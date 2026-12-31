@@ -1,4 +1,4 @@
-<svg class="mlp-hero-svg" viewBox="0 0 560 230" role="img" aria-label="散点落位、拟合曲线与不确定度带的示意图，右上角是可信度 B">
+<svg class="mlp-hero-svg" viewBox="0 0 560 230" role="img" aria-label="散点落位、拟合曲线与不确定度带的示意图，右上角是示意图">
   <defs><clipPath id="mlp-reveal"><rect class="wipe" x="0" y="0" width="560" height="230"/></clipPath></defs>
   <line class="axis" x1="28" y1="212" x2="544" y2="212"/>
   <line class="axis" x1="28" y1="18" x2="28" y2="212"/>

@@ -249,6 +249,8 @@ class Run:
         if is_demo is None:
             is_demo = bool("experiment_id" in df and df["experiment_id"].astype(str).str.startswith("DEMO").any()) \
                 or "demo" in name.lower() or "DEMO" in name
+        if "experiment_id" in df and df["experiment_id"].astype(str).str.startswith(("SYN-","DEMO-")).any():
+            is_demo = True
         rec = self.ws.datasets.put(df, file_sha256=fsha, parent_id=cfg.parent_dataset_id,
                                    is_demo=is_demo, note=f"导入 {name}")
         self.dataset = rec
@@ -347,6 +349,7 @@ class Run:
             guard = self.domain.guard()
         except Exception as e:  # noqa: BLE001
             self.log("guard_unavailable", error=str(e))
+            raise ValueError("物理约束加载失败，已暂停训练。请核对领域配置。") from e
         rep = DOC.examine(df, roles, bounds=self.domain.bounds, guard=guard,
                           require_batch=self.domain.require_batch, units=self.domain.units, policy=self.policy,
                           literature=self.domain.v21_mode == "literature")
@@ -420,15 +423,22 @@ class Run:
         elif self.cfg.mechanistic_priors and feats:
             from .spray_evolution import compute_mechanistic_priors
             mdf, minfo = compute_mechanistic_priors(df[feats])
-            if minfo.get("applicable") and minfo.get("added_columns"):
+            n_tot = len(df)
+            n_inv = int(minfo.get("invalid_rows") or 0)
+            valid_ratio = (n_tot - n_inv) / max(n_tot, 1)
+            if minfo.get("applicable") and minfo.get("added_columns") and (n_inv == 0 or valid_ratio >= 0.5):
                 df = df.copy()
                 for mcol in minfo["added_columns"]:
                     if mcol not in df.columns:
                         df[mcol] = mdf[mcol].to_numpy()
                         feats.append(mcol)
                         self.mechanistic_prior_cols.append(mcol)
-                self.log("mechanistic_priors", status="ok", added=self.mechanistic_prior_cols,
-                         matched_inputs=minfo.get("matched_inputs", []))
+                self.log("mechanistic_priors", status="ok" if n_inv == 0 else "partial_ok",
+                         added=self.mechanistic_prior_cols, invalid_rows=n_inv,
+                         matched_inputs=minfo.get("matched_inputs", []), scope=minfo.get("scope", ""))
+            elif n_inv > 0:
+                self.log("mechanistic_priors", status="skipped",
+                         reason=f"未知材料或无效工况占比过高（{n_inv}/{n_tot}），未使用机理先验")
             else:
                 self.log("mechanistic_priors", status="skipped",
                          reason=minfo.get("reason", "缺少可识别的喷涂工艺输入列"))
@@ -483,17 +493,28 @@ class Run:
             y = sub[t].astype(str).map({c: i for i, c in enumerate(classes)}).to_numpy(int)
         g = self.groups_all[mask].to_numpy().astype(str)
         sw = None
+        sig_arr = None
         sig_col = (self.agg.sigma_cols.get(t) if self.agg else None) or (f"{t}_std" if f"{t}_std" in sub else None)
         if sig_col and sig_col in sub and task == REG:
             s = pd.to_numeric(sub[sig_col], errors="coerce").to_numpy(float)
-            if np.isfinite(s).all() and (s > 0).all():
-                w = 1 / s ** 2
+            pos = np.isfinite(s) & (s > 0)
+            if pos.all():
+                s_eff = s
+            elif pos.sum() >= max(3, int(0.5 * len(s))):
+                # 部分样品无平行样（NaN）或重复读数恰好相同（0）：用已测正标准差中位数保守填补，不丢弃全列测量不确定度
+                med_s = float(np.median(s[pos]))
+                s_eff = np.where(pos, np.maximum(s, 0.1 * med_s), med_s)
+            else:
+                s_eff = None
+            if s_eff is not None:
+                sig_arr = s_eff
+                w = 1.0 / (s_eff ** 2)
                 w = w / w.mean()
                 lo, hi = self.policy["data"]["sigma_weight_clip"]
                 sw = np.clip(w, lo, hi)
-        return TaskData(task, t, X, y, g, self.num, self.cat, classes, sw, row_idx)
+        return TaskData(task, t, X, y, g, self.num, self.cat, classes, sw, row_idx, sig_arr)
 
-    def leak_checks(self, td: TaskData, table):
+    def leak_checks(self, td: TaskData, table, *, screening_only=False):
         """R2 ①②：单特征相关、岭回归分组折外 R²。命中的特征自动剔除（白名单豁免）。"""
         g = self.policy["gates"]
         hits = []
@@ -521,6 +542,8 @@ class Run:
             dropped = []
         else:
             dropped = list(dict.fromkeys(raw_dropped + [c for c in td.num if c in mech_set]))
+        if screening_only:
+            return dropped
         ridge_r2 = None
         keep_for_ridge = [c for c in td.num if c not in dropped]
         if td.task == REG and zoo.available("ridge") and (keep_for_ridge or td.cat):
@@ -543,6 +566,43 @@ class Run:
                     out.append({"id": m.id, "x": m.x, "dir": d, "evidence_level": m.evidence_level,
                                 "enforce": bool(m.enforce_in_training) and m.evidence_level == "first_principles"})
         return out
+
+    def _prepare_fold(self, raw, train, inner):
+        """Choose features and the plan only on this training partition, including source holdouts."""
+        train_set = raw.subset(train)
+        omitted = self.leak_checks(train_set,inner,screening_only=True)
+        keep = [name for name in raw.num if name not in omitted]
+        if not keep and not raw.cat:
+            return raw,[]
+        view = TaskData(raw.task,raw.target,raw.X[keep+raw.cat],raw.y,raw.groups,keep,raw.cat,
+                        raw.classes,raw.sample_weight,raw.row_index)
+        sub = view.subset(train)
+        rules = self.physics_rules(sub)
+        mono = {q["x"]:q["dir"] for q in rules if q["enforce"]}
+        prof = data_profile(sub,n_sources=int(self.model_df.loc[sub.row_index,self.source_key].nunique())
+                            if self.source_key else 0,monotone_fp=mono,
+                            hardware=getattr(self,"_validation_hardware",None))
+        phys = None
+        if sub.task == REG:
+            phys = PPH.resolve(sub.target,sub.num,self.guard,rules,
+                   enabled_ids=self.cfg.pinn_enabled_rules if self.domain.supports_pinn_spray else [])
+            prof["n_pinn_rules"] = phys["n_pde_rules"]
+        prof["explicit_models"]=self.cfg.only_models or []
+        planned = plan_candidates(sub,inner.plan.tier,self.policy,profile=prof,
+                        manual=self.cfg.manual_models,expert_experimental=self.cfg.mode=="L3")
+        options = []
+        for c in planned.candidates:
+            if self.cfg.mode=="L3" and self.cfg.only_models and c.key not in self.cfg.only_models:
+                continue
+            if mono and "monotone" in c.spec.capabilities:
+                c.monotone=mono
+            if phys and "physics" in c.spec.capabilities:
+                pp = PPH.for_log_target(phys) if c.log_target else phys
+                if not pp["n_pde_rules"]:
+                    continue
+                c.params={**(c.params or {}),**pp.get("training",{}),"physics":pp}
+            options.append(c)
+        return view,options
 
     def analyze_target(self, t, p_span: tuple[float, float] | None = None) -> dict:
         P = self.policy
@@ -586,6 +646,7 @@ class Run:
             leak_ok = True
         except LeakageError:
             leak_ok = False
+        raw_validation = td
         hits, dropped, user_wl_map, dom_wl_map, ridge_r2 = self.leak_checks(td, table)
         if dropped:
             keep = [c for c in td.num if c not in dropped]
@@ -602,12 +663,15 @@ class Run:
             if self.batch_key else 0
         ridge_hit = ridge_r2 is not None and ridge_r2 > float(P["gates"]["r2_ridge_leak"])
         eff_wl_map = {**dom_wl_map, **user_wl_map}
-        user_wl_used = [h for h in hits if h in user_wl_map] + ([w for w in user_wl_map if w in td.num] if ridge_hit else [])
+        # A single unrelated signed column cannot exempt the entire multi-input ridge test.
+        user_wl_used = [h for h in hits if h in user_wl_map]
         user_wl_used = list(dict.fromkeys(user_wl_used))
         dom_wl_used = [h for h in hits if h in dom_wl_map and h not in user_wl_map] + (
             [w for w in dom_wl_map if w in td.num and w not in user_wl_map] if ridge_hit else []
         )
         dom_wl_used = list(dict.fromkeys(dom_wl_used))
+        if ridge_hit and user_wl_map and set(td.num).issubset(eff_wl_map):
+            user_wl_used = sorted(set(user_wl_used) | (set(td.num)&set(user_wl_map)))
         r2g = GT.r2(hits, ridge_r2, dropped, user_wl_used, leak_ok, same_input, P,
                     domain_whitelisted=dom_wl_used)
         all_wl_used = list(dict.fromkeys(user_wl_used + dom_wl_used))
@@ -627,6 +691,7 @@ class Run:
             "device": str(gpu_rep.get("active_torch_device") or "cpu"),
             "gpu_name": (gpu_rep.get("nvidia_hardware") or {}).get("name"),
         }
+        self._validation_hardware = hw_info
         prof = data_profile(td, n_sources=int(self.model_df[self.source_key].nunique()) if self.source_key else 0,
                             monotone_fp=mono_fp,
                             replicate_sd=(self.agg.replicate_sd.get(t) if self.agg else None),
@@ -648,6 +713,7 @@ class Run:
                      ignored=pinn_phys["ignored"], file=pinn_phys["file"], sha256=pinn_phys["file_sha256"])
         lin = None
         exp_order = self._experience_order()
+        prof["explicit_models"]=cfg.only_models or []
         pl = plan_candidates(td, plan.tier, P, profile=prof, manual=cfg.manual_models,
                              expert_experimental=cfg.mode == "L3", experience_order=exp_order)
         if cfg.only_models and cfg.mode == "L3":
@@ -750,9 +816,10 @@ class Run:
             plan.tier in P["sample_tiers"]["nested_required_tiers"] or cfg.mode == "L1")
         nested = {"done": False}
         alpha = float(cfg.alpha if cfg.alpha is not None else P["uncertainty"]["alpha"])
-        ok_cands = [cmap[c] for c in dec.ranking if results[c].status == "ok" and not cmap[c].tune]
+        ok_cands = list(pl.candidates)
+        allow_tune = bool(cfg.tune and tier_at_least(plan.tier, P["sample_tiers"]["tune_min_tier"]))
         if need_nested:
-            name = f"{ck_prefix}__nested"
+            name = f"{ck_prefix}__nested421"
             if self.ck.has(name):
                 nested = self.ck.load_json(name)
             else:
@@ -760,18 +827,19 @@ class Run:
                     _prog(0.58 + 0.22 * k / max(n_outer, 1), f"核实结果：{t} · 嵌套交叉验证（第 {k + 1}/{n_outer} 折）")
 
                 def _load_nf(k):
-                    fn = f"{ck_prefix}__nested_f{k}"
+                    fn = f"{ck_prefix}__nested421_f{k}"
                     return self.ck.load_json(fn) if self.ck.has(fn) else None
 
                 def _save_nf(k, rec):
-                    self.ck.save_json(f"{ck_prefix}__nested_f{k}", rec)
+                    self.ck.save_json(f"{ck_prefix}__nested421_f{k}", rec)
 
-                nested = nested_cv(ok_cands, td, table, P, lambda *a: self.seeds(t, *a), alpha=alpha,
+                nested = nested_cv(ok_cands, raw_validation, table, P, lambda *a: self.seeds(t, *a), alpha=alpha,
                                    tie_mult=float(sel["tie_se_multiplier"]),
                                    ens_cfg={"max_members": int(sel["ensemble_max_members"]),
                                             "min_families": int(sel["ensemble_min_families"])},
                                    progress=_nest_prog, timeout_s=float(sel["model_timeout_s"]),
-                                   load_fold_cb=_load_nf, save_fold_cb=_save_nf, check_stop=self._check_stop)
+                                   load_fold_cb=_load_nf, save_fold_cb=_save_nf, check_stop=self._check_stop,
+                                   prepare_fold=self._prepare_fold, tune=allow_tune)
                 nested.pop("oof", None)
                 self.ck.save_json(name, nested)
         # ---- 并列集成（跨家族去重优先，提升多样性与泛化精度）----
@@ -861,18 +929,47 @@ class Run:
             key = SORT_METRIC[td.task]
             tour = champ_res.metrics.get(key)
             nest = nested["metrics"].get(key)
-            se = float(np.std(champ_res.fold_losses, ddof=1) / np.sqrt(len(champ_res.fold_losses)))
+            fl_arr = np.asarray(champ_res.fold_losses, float)
+            # Nadeau–Bengio (2003) 重复交叉验证训练折重叠方差修正，避免 K×R 重复折虚缩标准误
+            se_nb = ST.diff_se(fl_arr, plan, td.n)
+            se = float(se_nb) if np.isfinite(se_nb) else (
+                float(np.std(fl_arr, ddof=1) / max(np.sqrt(len(fl_arr)), 1)) if len(fl_arr) >= 2 else 0.0
+            )
             opt = (nest - tour) if (tour is not None and nest is not None) else None
             out["nested"] = {"metrics": nested["metrics"], "optimism": opt, "chosen": nested.get("chosen_summary"),
-                             "coverage": nested.get("coverage")}
+                             "coverage": nested.get("coverage"),
+                             "group_coverage":nested.get("group_coverage"),
+                             "fold_audit":nested.get("fold_audit",[]),
+                             "validation_scope":"外层按组留出，训练折内重建特征、选模和调参。覆盖率按样本计算。"}
             opt_se = (opt / se) if (opt is not None and se > 0) else None
         r3d = gates[[g.gate for g in gates].index("R3")].details.get("delta")
         cross = None
         if self.source_key and self.model_df[self.source_key].nunique() >= 2:
-            cross = self._cross_source(td, cmap[dec.champion], champ_res)
+            cross = self._cross_source(raw_validation, champ_res, allow_tune)
             out["cross_source"] = cross
         gr = GT.grade(gates, tier_out, bool(nested.get("done")), opt_se, r3d,
                       cross.get("ratio") if cross else None, overridden, P)
+        req_nested_tiers = set(P["sample_tiers"]["nested_required_tiers"])
+        if ((tier_out in req_nested_tiers and not nested.get("done"))
+                or (nested.get("done") and not nested.get("coverage"))) and gr["grade"] in ("A", "B"):
+            gr.update(grade="C", label="C", text=GT.GRADE_TEXT["C"])
+            gr["reasons"].append("分组外层评估或区间检验不完整，只能作探索")
+        if self.source_key and gr["grade"] in ("A", "B"):
+            incomplete = (not cross or cross.get("n_sources", 0) < 3
+                          or len(cross.get("per_source", [])) != cross.get("n_sources")
+                          or not cross.get("metrics") or cross.get("ratio") is None or self.model_df.loc[td.row_index, self.source_key].isna().any())
+            if incomplete:
+                gr.update(grade="C", label="C", text=GT.GRADE_TEXT["C"])
+                gr["reasons"].append("独立来源不足 3 个或留源验证不完整，不能证明跨来源泛化")
+        if cross and cross.get("weak_sources") and gr["grade"]!="D":
+            gr.update(grade="C",label="C",text=GT.GRADE_TEXT["C"])
+            gr["reasons"].append(f"留源验证有 {len(cross['weak_sources'])} 组未优于组内常数基线或无法估计组内变化，暂停定量迁移")
+        if td.task==CLF and "区间覆盖率未检验或未达标" in gr["reasons"]:
+            gr["reasons"].remove("区间覆盖率未检验或未达标")
+            gr["reasons"].append("分类概率尚未独立校准")
+        if not self.batch_key and gr["grade"]=="A":
+            gr.update(grade="B",label="B",text=GT.GRADE_TEXT["B"])
+            gr["reasons"].append("按输入条件分组，独立批次未知")
         gr["climb"] = GT.how_to_climb(gr["grade"], plan.tier, plan.n_groups, P, nested_done=bool(nested.get("done")))
         from .policy import groups_needed_for_next
         nxt = groups_needed_for_next(plan.tier, plan.n_groups, P)
@@ -967,7 +1064,8 @@ class Run:
                     params = (fold_params.get(c.cid) or [None] * (k + 1))[k]
                 est, _ = M.build(c.spec, td.task, td.num, td.cat, self.seeds(td.target, "model", c.cid, repeat, k),
                                  params=params, monotone=c.monotone, log_target=c.log_target)
-                M.fit(est, td.X.iloc[tr], td.y[tr], None if td.sample_weight is None else td.sample_weight[tr], c.spec)
+                M.fit(est, td.X.iloc[tr], td.y[tr], None if td.sample_weight is None else td.sample_weight[tr], c.spec,
+                      sigma=None if td.sigma is None else td.sigma[tr])
                 ms.append(est)
             models.append(ms[0] if len(ms) == 1 else _Avg(ms, td.task, td.n_classes))
         return models, fold_of
@@ -1052,6 +1150,9 @@ class Run:
         man = {"run_id": self.run_id, "dataset_id": self.dataset.id, "dataset_hash": self.dataset.content_sha256,
                "domain": self.domain.id, "target": td.target, "unit": out.get("unit", ""),
                "target_hard_bounds": [t_bnd.get("min"), t_bnd.get("max")],
+               "target_train_std": float(np.std(td.y,ddof=1)) if td.task==REG and len(td.y)>1 else None,
+               "domain_guard_id": self.domain.v21_mode,
+               "validation_protocol":"4.2.1-fold-selection",
                "task": td.task, "classes": td.classes,
                "plugins": [{"id": c.key, "cid": c.cid, "code_sha256": plugin_code_sha(c.spec),
                             "weights_license": c.spec.weights_license} for c in cands],
@@ -1085,7 +1186,7 @@ class Run:
                                       0, 0, int(sel["tune_inner_folds"]), int(sel["tune_max_configs"]))
             est, _ = M.build(c.spec, td.task, td.num, td.cat, self.seeds(td.target, "final", c.cid),
                              params=params, monotone=c.monotone, log_target=c.log_target)
-            M.fit(est, td.X, td.y, td.sample_weight, c.spec)
+            M.fit(est, td.X, td.y, td.sample_weight, c.spec, sigma=td.sigma)
             ms.append(est)
         return ms[0] if len(ms) == 1 else _Avg(ms, td.task, td.n_classes)
 
@@ -1125,35 +1226,83 @@ class Run:
         except Exception:  # noqa: BLE001
             return None
 
-    def _cross_source(self, td, cand, champ_res):
-        """留一来源（沿用 lopo_eval 口径：source_id 永不写入 batch_id；文献 < 3 篇只给逐篇结果）。"""
-        src = self.model_df.loc[td.row_index, self.source_key].astype(str).to_numpy()
-        uniq = sorted(set(src.tolist()))
-        per = []
-        oof = np.full(td.n, np.nan)
-        for s in uniq:
-            tr, va = np.where(src != s)[0], np.where(src == s)[0]
-            if len(tr) < 5 or not len(va):
+    def _cross_source(self, td, champ_res, allow_tune):
+        """Rerun training-only selection for each held-out source. Never share fitted parameters."""
+        from .selection.nested import _inner_table, fold_tournament, outer_prediction
+        from .metrics import clf_metrics
+        src = self.model_df.loc[td.row_index,self.source_key].astype("string").str.strip()
+        invalid = src.isna() | src.fillna("").eq("")
+        labels = src.fillna("").to_numpy(dtype=str)
+        uniq = sorted(set(labels)-{""})
+        per, skipped = [], []
+        result = {"per_source":per,"n_sources":len(uniq),"skipped":skipped,
+                  "unlabelled":int(invalid.sum()),"source_holdout":"reselect_and_refit"}
+        if invalid.any():
+            result["note"]="来源标识缺失，停止跨来源推断"
+            return result
+        metric = reg_metrics if td.task==REG else clf_metrics
+        oof = np.full(td.n if td.task==REG else (td.n,td.n_classes),np.nan)
+        policy=self.policy
+        sel=policy["selection"]
+        for i,s in enumerate(uniq):
+            self._check_stop()
+            va=np.flatnonzero(labels==s)
+            # Never reuse a batch present in the held-out source.
+            tr=np.flatnonzero((labels!=s) & ~np.isin(td.groups, td.groups[va]))
+            if len(tr)<5 or (td.task==CLF and len(np.unique(td.y[tr]))<2):
+                skipped.append(str(s))
                 continue
-            cand_params = (champ_res.fold_params[0] if (cand.tune and getattr(champ_res, "fold_params", None))
-                           else cand.params)
-            est, _ = M.build(cand.spec, td.task, td.num, td.cat, self.seeds(td.target, "lopo", s),
-                             params=cand_params, monotone=cand.monotone, log_target=cand.log_target)
-            sw = None if td.sample_weight is None else td.sample_weight[tr]
-            M.fit(est, td.X.iloc[tr], td.y[tr], sw, cand.spec)
-            if td.task == REG:
-                p = est.predict(td.X.iloc[va])
-                oof[va] = p
-                per.append({"source": s, "n": int(len(va)), **reg_metrics(td.y[va], p)})
-        res = {"per_source": per, "n_sources": len(uniq)}
-        if td.task == REG and np.isfinite(oof).any() and len(uniq) >= 3:
-            m = np.isfinite(oof)
-            cr = reg_metrics(td.y[m], oof[m])
-            res["metrics"] = cr
-            res["ratio"] = cr["RMSE"] / champ_res.metrics["RMSE"] if champ_res.metrics.get("RMSE") else None
+            def seed(*a):
+                return self.seeds(td.target,"source",str(s),*a)
+            try:
+                itab=_inner_table(td.subset(tr),policy,seed,i,outer_kind="group_kfold")
+                if itab is None:
+                    skipped.append(str(s))
+                    continue
+                view,options=self._prepare_fold(td,tr,itab)
+                if not options:
+                    skipped.append(str(s))
+                    continue
+                cmap,res,decision=fold_tournament(options,view.subset(tr),itab,policy,seed,
+                    float(sel["tie_se_multiplier"]),allow_tune,float(sel["model_timeout_s"]),self._check_stop)
+                c=cmap[decision.champion]
+                predicted=outer_prediction(c,view,tr,va,policy,seed)
+                if not np.isfinite(predicted).all():
+                    raise ValueError("无效预测")
+                details=metric(td.y[va],predicted)
+                # This baseline describes variation inside the held-out source. It is
+                # evaluated after prediction and never used to select or fit a model.
+                yy=td.y[va]
+                adequate=len(yy)>1 and len(np.unique(yy))>1
+                if td.task==REG:
+                    within=details["R2"] if adequate else None
+                else:
+                    prior=np.bincount(yy.astype(int),minlength=td.n_classes)/len(yy)
+                    reference=metric(yy,np.tile(prior,(len(yy),1)))["Brier"] if adequate else 0.
+                    within=1.-details["Brier"]/reference if reference>0. else None
+                details["within_source_skill"]=float(within) if within is not None and np.isfinite(within) else None
+                oof[va]=predicted
+                per.append({"source":str(s),"n":int(len(va)),"n_train":len(tr),
+                            "shared_groups":len(set(td.groups[tr]) & set(td.groups[va])),
+                            "features":view.num+view.cat,"chosen":c.cid,**details})
+            except (ValueError,ArithmeticError) as exc:
+                skipped.append(str(s))
+                self.log("held_out_source_failed",target=td.target,source=str(s),reason=str(exc)[:180])
+        complete=len(per)==len(uniq) and np.isfinite(oof).all()
+        result["weak_sources"]=[r["source"] for r in per
+             if r["within_source_skill"] is None or r["within_source_skill"]<=0.]
+        result["within_source_metric"]="R²" if td.task==REG else "Brier skill score"
+        result["complete"]=bool(complete)
+        if complete and len(uniq)>=3:
+            m=metric(td.y,oof)
+            result["metrics"]=m
+            name=SORT_METRIC[td.task]
+            internal=champ_res.metrics.get(name)
+            result["ratio"]=float(m[name])/internal if internal and internal>0 else None
+            result["metric"]=name
         else:
-            res["note"] = "来源少于 3 个，只给逐来源结果，不下「可迁移」结论"
-        return res
+            result["note"]="独立来源少于 3 个或有未完成的留源折，不作迁移结论"
+        return result
 
     def _chain_diag(self):
         """级联 DAG（V3 协议）：各阶段共用同一批次键与同一张划分表，类别输入经独热进入（D11）。"""
@@ -1194,8 +1343,11 @@ class Run:
         out = {"baseline_RMSE": float(np.sqrt(np.mean((y - base_pred) ** 2))), "models": {}}
         for cid in list(dict.fromkeys([dec.champion] + [c for c in ("ridge", "rf", "xgb") if c in cmap])):
             c = cmap[cid]
-            r_obj = (results or {}).get(cid)
-            c_params = (r_obj.fold_params[0] if (c.tune and r_obj is not None and r_obj.fold_params) else c.params)
+            if c.tune:
+                # LOO is a diagnostic only. Do not mix a globally selected parameter set into it.
+                out.setdefault("skipped_tuned", []).append(cid)
+                continue
+            c_params = c.params
             pred = np.empty(n)
             for i in range(n):
                 tr = np.delete(np.arange(n), i)

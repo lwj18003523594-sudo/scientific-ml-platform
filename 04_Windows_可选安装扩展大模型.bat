@@ -22,7 +22,7 @@ if not defined PYEXE (
 )
 
 echo ============================================================
-echo  科研机器学习平台 V4.2.0 · Windows 可选扩展大模型安装工具
+echo  科研机器学习平台 V4.2.1 · Windows 可选扩展大模型安装工具
 echo  （TabPFN v2 / TabICLv2 / RealMLP / TabM + PyTorch）
 echo ============================================================
 echo.

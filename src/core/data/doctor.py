@@ -221,6 +221,8 @@ def _check_units(df, numeric_cols, bounds, issues, policy_z, units_decl, group_k
                                 kelvin_rows.append(i)
                                 kelvin_vals.append(float(x))
                                 kelvin_where = "同一样品的其他重复测量"
+            # 已有足够的同样品对照时，跨工况统计不应推翻更直接的重复测量证据。
+            reliable_repeats = {i for idx in groups for i in idx if len(v.loc[idx].dropna())>=3} if groups else set()
             # ①b 有独立批次或类别分组时在同组内检查，避免多材料/多工况双峰分布把真实高温材料误判为开尔文
             strata = batch_groups if len(batch_groups) >= 2 else (cat_groups if len(cat_groups) >= 2 else [])
             if strata:
@@ -230,7 +232,7 @@ def _check_units(df, numeric_cols, bounds, issues, policy_z, units_decl, group_k
                     if len(g) < 5:
                         continue
                     for i, x in g.items():
-                        if i in flagged:
+                        if i in flagged or i in reliable_repeats:
                             continue
                         others = g.drop(index=i)
                         zo = _robust_z(pd.concat([others, pd.Series([x])])).iloc[-1]
@@ -249,7 +251,7 @@ def _check_units(df, numeric_cols, bounds, issues, policy_z, units_decl, group_k
                             kelvin_where = where_s
             else:
                 for i, x in v.items():
-                    if pd.isna(x) or i in flagged:
+                    if pd.isna(x) or i in flagged or i in reliable_repeats:
                         continue
                     others = v.drop(index=i).dropna()
                     zo = _robust_z(pd.concat([others, pd.Series([x])])).iloc[-1]
@@ -461,12 +463,17 @@ def examine(df: pd.DataFrame, roles: dict, *, bounds: dict | None = None, guard=
     if literature:
         try:
             from ...literature import validate_literature_meta
-            for msg in (validate_literature_meta(df) or []):
+            errors, warnings = validate_literature_meta(df)
+            for msg in warnings:
+                issues.append(Issue("W-DOC-080", "should", "文献元数据", None, [], str(msg),
+                                    "请检查来源与提取方式。", "按原文逐一核实。"))
+            for msg in errors:
                 issues.append(Issue("E-DOC-080", "must", "文献元数据", None, [], str(msg),
                                     "缺少来源、提取方式或喷枪架构的文献行不能参与训练。",
                                     "请补全 source_id、extraction_method、torch_architecture。", None))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:
+            issues.append(Issue("E-DOC-081","must","文献元数据",None,[],str(exc),
+                                "未能完成元数据验证。","请核对列名和数据类型。"))
     return DoctorReport(issues=issues, n_rows=int(len(df)), n_cols=int(df.shape[1]), censored=censored)
 
 
@@ -489,14 +496,29 @@ def apply_fixes(df: pd.DataFrame, report: DoctorReport, accept: list | None = No
         elif op == "parse_numbers":
             c = f["column"]
             raw = out[c].copy()
-            parsed, std = [], []
-            for v in raw:
-                val, kind, extra = parse_numeric_text(v)
-                parsed.append(val)
-                std.append(extra if kind == "pm" else np.nan)
+            target_rows = set(f["rows"])
             if f"{c}__raw" not in out:
                 out[f"{c}__raw"] = raw.astype("string")
-            out[c] = pd.to_numeric(pd.Series(parsed, index=out.index), errors="coerce")
+            new_vals = list(out[c])
+            std = list(out[f"{c}_std"]) if f"{c}_std" in out else [np.nan] * len(out)
+            has_unparsed_other = False
+            for pos_i, (idx_r, v) in enumerate(raw.items()):
+                if idx_r in target_rows:
+                    val, kind, extra = parse_numeric_text(v)
+                    new_vals[pos_i] = val
+                    if kind == "pm":
+                        std[pos_i] = extra
+                elif pd.notna(v):
+                    num_v = pd.to_numeric(v, errors="coerce")
+                    if pd.notna(num_v):
+                        new_vals[pos_i] = float(num_v)
+                    else:
+                        # 保留同列未获授权处理的 must 级文本（E-DOC-011）或未勾选检出限（E-DOC-010），绝不静默抹成 NaN
+                        has_unparsed_other = True
+                        new_vals[pos_i] = v
+            out[c] = pd.Series(new_vals, index=out.index) if has_unparsed_other else pd.to_numeric(
+                pd.Series(new_vals, index=out.index), errors="coerce"
+            )
             if np.isfinite(np.asarray(std, dtype=float)).any():
                 out[f"{c}_std"] = std
             changes.append({"op": op, "column": c, "rows": [int(r) for r in f["rows"]]})
